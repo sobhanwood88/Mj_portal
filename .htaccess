@@ -2,7 +2,7 @@
 RewriteEngine On
 RewriteRule ^api/notify/?$ notify.php [L,QSA]
 
-# Protect environment files and other hidden files from direct web access.
-<FilesMatch "^\.">
+# Protect secrets and repository metadata.
+<FilesMatch "^(\.env|\.git)">
     Require all denied
 </FilesMatch>
