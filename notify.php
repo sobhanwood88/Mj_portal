@@ -9,6 +9,10 @@ declare(strict_types=1);
 
 header('Content-Type: application/json; charset=utf-8');
 
+class NotifyException extends Exception {
+    public string $detail = '';
+}
+
 function load_env_file(): void {
     $file = __DIR__ . '/.env';
     if (!is_file($file) || !is_readable($file)) return;
@@ -81,14 +85,14 @@ function post_json(string $url, array $headers, array $body): string {
     $status = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
     if ($response === false) {
-        $e = new Exception('Network request failed');
+        $e = new NotifyException('Network request failed');
         $e->detail = $curlError;
         throw $e;
     }
     if ($status < 200 || $status >= 300) {
         $decoded = json_decode($response, true);
         $detail = is_array($decoded) ? ($decoded['message'] ?? $decoded['Message'] ?? '') : '';
-        $e = new Exception('Provider rejected request');
+        $e = new NotifyException('Provider rejected request');
         $e->detail = substr((string)($detail ?: ('HTTP ' . $status)), 0, 180);
         throw $e;
     }
@@ -285,5 +289,5 @@ try {
     if (in_array($message, ['sms_not_configured', 'email_not_configured', 'otp_not_configured', 'line_required'], true)) {
         respond(200, ['ok' => false, 'error' => $message]);
     }
-    respond(502, ['ok' => false, 'error' => 'provider_failed', 'detail' => substr((string)($e->detail ?? ''), 0, 180)]);
+    respond(502, ['ok' => false, 'error' => 'provider_failed', 'detail' => substr(($e instanceof NotifyException ? $e->detail : ''), 0, 180)]);
 }
