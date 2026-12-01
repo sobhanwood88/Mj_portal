@@ -1,0 +1,8 @@
+{
+  "name": "decotak",
+  "version": "1.1.0",
+  "private": true,
+  "scripts": { "start": "node server.js", "test": "node test-notify.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "nodemailer": "^6.9.16" }
+}
