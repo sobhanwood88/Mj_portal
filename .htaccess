@@ -1,3 +1,8 @@
 # Decotak API route: keep the existing /api/notify URL.
 RewriteEngine On
 RewriteRule ^api/notify/?$ notify.php [L,QSA]
+
+# Protect environment files and other hidden files from direct web access.
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
