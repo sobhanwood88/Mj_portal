@@ -1,0 +1,3 @@
+# Decotak API route: keep the existing /api/notify URL.
+RewriteEngine On
+RewriteRule ^api/notify/?$ notify.php [L,QSA]
