@@ -14,9 +14,6 @@ RewriteEngine On
 # درگاه پیامک/ایمیل
 RewriteRule ^api/notify/?$ notify.php [L,QSA]
 
-# ذخیره‌سازی داده روی سرور
-RewriteRule ^api/data/?$ data.php [L,QSA]
-
 # هر آدرس دیگری که فایل واقعی نیست (مثل /dashboard/factory) به سایت برود
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
@@ -24,7 +21,7 @@ RewriteRule ^ index.html [L]
 </IfModule>
 
 # فایل‌های حساس را نبندید به روی مرورگر
-<FilesMatch "^(config\.php|config\.sample\.php|decotak-config\.php|decotak_data\.json|\.env|\.gitignore)$">
+<FilesMatch "^(config\.php|config\.sample\.php|decotak-config\.php|\.env|\.gitignore)$">
 <IfModule mod_authz_core.c>
 Require all denied
 </IfModule>
