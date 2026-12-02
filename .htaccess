@@ -1,8 +1,9 @@
-# Decotak API route: keep the existing /api/notify URL.
+# دکوتاک — بازنویسی مسیر API برای هاست PHP
 RewriteEngine On
-RewriteRule ^api/notify/?$ notify.php [L,QSA]
 
-# Protect secrets and repository metadata.
-<FilesMatch "^(\.env|\.git)">
-    Require all denied
-</FilesMatch>
+# درخواست‌های /api/notify به notify.php هدایت شوند
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteRule ^api/notify$ notify.php [L,QSA]
+
+# اگر پوشه api وجود دارد و داخلش چیزی نیست، باز هم به notify برود
+RewriteRule ^api/notify/?$ notify.php [L,QSA]
