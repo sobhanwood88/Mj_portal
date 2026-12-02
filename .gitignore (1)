@@ -1,0 +1,7 @@
+# اسرار و اطلاعات سایت هرگز وارد گیت نشود
+config.php
+decotak-config.php
+decotak-data/
+uploads/
+*.json
+.env

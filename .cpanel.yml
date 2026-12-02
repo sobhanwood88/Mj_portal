@@ -1,6 +1,7 @@
 ---
 deployment:
   tasks:
-    - export DEPLOYPATH=/home/decotakc/public_html/
-    - /bin/cp -f index.html notify.php .htaccess $DEPLOYPATH
-    - /bin/rm -f $DEPLOYPATH/notify.js
+    - export DEPLOYPATH=$HOME/public_html/
+    - /bin/cp -f index.html $DEPLOYPATH
+    - /bin/cp -f notify.php $DEPLOYPATH
+    - /bin/cp -f .htaccess $DEPLOYPATH

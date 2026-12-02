@@ -1,11 +1,16 @@
 <?php
 /**
- * Decotak — درگاه پیامک sms.ir و ایمیل برای هاست PHP  (نسخه‌ی بازبینی‌شده)
+ * Decotak — بک‌اند سایت روی هاست PHP
+ *   - ذخیره‌ی همه‌ی اطلاعات سایت (محصولات، متن‌ها، سفارش‌ها، مشتریان، انبار، مقالات) روی سرور
+ *   - ورود فقط سه حساب: مدیر کل، مدیر فروش، مدیر تولید (هر کدام با رمز خودش)
+ *   - پیامک sms.ir (با ارسال نام مشتری #name#) و ایمیل
  * مسیر: POST /api/notify  (یا مستقیم notify.php)
  * رازها از config.php خوانده می‌شوند. ترجیحاً آن را بالاتر از public_html بگذارید:
  *   /home/USER/decotak-config.php   (اگر باشد، همین استفاده می‌شود)
  */
 ini_set('display_errors', '0');
+@ini_set('memory_limit', '256M');
+@set_time_limit(90);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -13,6 +18,14 @@ header('Cache-Control: no-store');
 if (!function_exists('mb_substr')) {
     function mb_substr($s, $start, $len = null, $enc = null) { return $len === null ? substr($s, $start) : substr($s, $start, $len); }
 }
+if (!function_exists('mb_strlen')) {
+    function mb_strlen($s, $enc = null) { return strlen($s); }
+}
+
+const PT_VAL = 50000;        // ارزش هر امتیاز باشگاه (تومان)
+const SESSION_TTL = 43200;   // ۱۲ ساعت
+const CUST_TTL = 2592000;    // ۳۰ روز
+const ST_NAMES = ['ثبت سفارش', 'تأیید', 'تولید در کارخانه', 'کنترل کیفیت', 'بسته‌بندی', 'انبار', 'ارسال', 'تحویل'];
 
 // خطای قابل‌پیش‌بینی (Exception::$code در PHP محافظت‌شده است؛ برای همین کلاس جدا لازم است)
 class NotifyError extends Exception {
@@ -28,8 +41,26 @@ function fail($code, $detail = '') {
 
 function J($code, $obj) {
     http_response_code($code);
-    echo json_encode($obj, JSON_UNESCAPED_UNICODE);
+    echo json_encode($obj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
+}
+
+// پاسخ را زودتر به مرورگر می‌دهد و کارهای کند (پیامک) را بعدش انجام می‌دهد
+function respondEarly($code, $obj) {
+    ignore_user_abort(true);
+    http_response_code($code);
+    $out = json_encode($obj, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    header('Content-Length: ' . strlen($out));
+    header('Connection: close');
+    echo $out;
+    if (function_exists('fastcgi_finish_request')) {
+        fastcgi_finish_request();
+    } elseif (function_exists('litespeed_finish_request')) {
+        litespeed_finish_request();
+    } else {
+        while (ob_get_level() > 0) { @ob_end_flush(); }
+        @flush();
+    }
 }
 
 // ---------- تنظیمات ----------
@@ -57,12 +88,15 @@ if ($origins && $origin) {
     $allowed = array_map('trim', explode(',', $origins));
     if (!in_array($origin, $allowed, true)) J(403, ['ok' => false]);
     header('Access-Control-Allow-Origin: ' . $origin);
+    header('Access-Control-Allow-Credentials: true');
+    header('Vary: Origin');
 }
 
 $raw = file_get_contents('php://input');
-if (strlen($raw) > 20000) J(413, ['ok' => false]);
+if ($raw === '' && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) J(413, ['ok' => false, 'error' => 'too_large']);
+if (strlen($raw) > 30000000) J(413, ['ok' => false, 'error' => 'too_large']);
 $b = json_decode($raw ?: '{}', true);
-if (!is_array($b)) J(400, ['ok' => false]);
+if (!is_array($b)) J(400, ['ok' => false, 'error' => 'bad_json']);
 
 // ---------- قالب‌های تأییدشده‌ی sms.ir ----------
 // شناسه‌ها را می‌توانید در config.php با کلید SMS_TEMPLATES عوض یا اضافه کنید (مثلاً 'wh' => 123456)
@@ -78,18 +112,82 @@ $TEMPLATES = [
 if (!empty($CFG['SMS_TEMPLATES']) && is_array($CFG['SMS_TEMPLATES'])) {
     foreach ($CFG['SMS_TEMPLATES'] as $k => $v) $TEMPLATES[$k] = (int)$v;
 }
-$TEMPLATE_PARAMS = [
-    'otp' => ['CODE'],
-    'signup' => ['NAME'],
-    'order_confirmed' => ['CODE', 'DATE'],
-    'ready' => ['CODE'],
-    'wh' => ['CODE'],
-    'survey' => ['CODE'],
-    'order_new' => ['CODE'],
-    'low_stock' => ['CODE'],
-];
+
+// نام متغیرهای هر قالب (برای تغییر: کلید SMS_TEMPLATE_PARAMS در config.php)
+function baseParams($ev) {
+    global $CFG;
+    $d = [
+        'otp' => ['CODE'],
+        'signup' => ['NAME'],
+        'order_confirmed' => ['CODE', 'DATE'],
+        'ready' => ['CODE'],
+        'wh' => ['CODE'],
+        'survey' => ['CODE'],
+        'thanks' => [],
+        'order_new' => ['CODE'],
+        'low_stock' => ['CODE'],
+    ];
+    if (!empty($CFG['SMS_TEMPLATE_PARAMS']) && is_array($CFG['SMS_TEMPLATE_PARAMS'])) {
+        foreach ($CFG['SMS_TEMPLATE_PARAMS'] as $k => $v) {
+            if (is_array($v)) $d[$k] = array_values(array_map('strval', $v));
+        }
+    }
+    return isset($d[$ev]) ? $d[$ev] : [];
+}
+// نام‌هایی که برای «نام مشتری» فرستاده می‌شود (#NAME# و #name#)
+function nameAliases() {
+    $a = env('SMS_NAME_PARAMS');
+    if (is_array($a) && $a) return array_values(array_map('strval', $a));
+    return ['NAME', 'name'];
+}
+// چند ترکیب مختلف از متغیرها؛ اولین ترکیبی که sms.ir بپذیرد استفاده می‌شود
+function paramSets($ev) {
+    $base = baseParams($ev);
+    if ($ev === 'otp') return [$base];
+    $al = nameAliases();
+    $core = array_values(array_diff($base, $al));
+    $sets = [array_values(array_unique(array_merge($core, $al)))];
+    foreach ($al as $a) $sets[] = array_merge($core, [$a]);
+    $sets[] = $base;
+    $seen = [];
+    $out = [];
+    foreach ($sets as $s) {
+        $k = json_encode($s);
+        if (!isset($seen[$k])) { $seen[$k] = 1; $out[] = $s; }
+    }
+    return $out;
+}
 // اگر مقدار یک متغیر خالی بود، sms.ir خطا می‌دهد؛ مقدار پیش‌فرض می‌گذاریم
-$PARAM_DEFAULT = ['CODE' => '-', 'DATE' => 'به‌زودی', 'NAME' => 'مشتری'];
+function paramValue($n, $vals) {
+    $u = strtoupper($n);
+    $v = '';
+    if (isset($vals[$n])) $v = (string)$vals[$n];
+    elseif (isset($vals[$u])) $v = (string)$vals[$u];
+    if ($v === '') {
+        $def = ['CODE' => '-', 'DATE' => 'به‌زودی', 'NAME' => 'مشتری'];
+        $v = isset($def[$u]) ? $def[$u] : '-';
+    }
+    return mb_substr($v, 0, 100, 'UTF-8');
+}
+
+// رویدادهای پیامکی: [گیرنده c=مشتری a=مدیر p=مدیر تولید, متن بدون قالب]
+// در متن‌ها #NAME# نام مشتری، #CODE# کد/عنوان، #DATE# تاریخ، #STAGE# مرحله است
+function eventsDef() {
+    return [
+        'signup' => ['c', 'Decotak: #NAME# عزیز، ثبت‌نام شما انجام شد. خوش آمدید.'],
+        'order_confirmed' => ['c', 'Decotak: #NAME# عزیز، سفارش #CODE# تأیید شد. تحویل تقریبی: #DATE#'],
+        'ready' => ['c', 'Decotak: #NAME# عزیز، سفارش #CODE# آماده تحویل است.'],
+        'wh' => ['c', 'Decotak: #NAME# عزیز، محصول شما تأیید کیفی شد و آماده ارسال است. کد سفارش: #CODE#'],
+        'thanks' => ['c', 'Decotak: #NAME# عزیز، از انتخاب شما سپاسگزاریم.'],
+        'survey' => ['c', 'Decotak: #NAME# عزیز، نظر شما برای ما ارزشمند است. لطفاً به تجربه‌ی خرید امتیاز دهید.'],
+        'order_new' => ['a', 'سفارش جدید #CODE# از #NAME# ثبت شد و منتظر تأیید است.'],
+        'qc_rejected' => ['a', 'کنترل کیفیت سفارش #CODE# رد شد.'],
+        'delay' => ['a', 'هشدار تأخیر در سفارش #CODE#.'],
+        'low_stock' => ['a', 'موجودی #CODE# رو به اتمام است.'],
+        'prod_order_confirmed' => ['p', 'Decotak: سفارش #CODE# تأیید شد و آماده‌سازی شروع می‌شود. تحویل تقریبی: #DATE#'],
+        'prod_stage' => ['p', 'Decotak: سفارش #CODE# وارد مرحله «#STAGE#» شد.'],
+    ];
+}
 
 function smsOn() { return (bool) env('SMSIR_API_KEY'); }
 function lineOn() { return (bool) env('SMSIR_LINE'); }
@@ -98,6 +196,34 @@ function resendOn() { return (bool) (env('RESEND_API_KEY') && env('MAIL_FROM'));
 function mailOn() { return smtpOn() || resendOn(); }
 function okPhone($p) { return is_string($p) && (bool) preg_match('/^09\d{9}$/', $p); }
 function okMail($m) { return is_string($m) && (bool) preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $m); }
+
+function digits($s) {
+    return strtr((string)$s, [
+        '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+        '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+    ]);
+}
+function S($v, $max) {
+    if (is_array($v) || is_object($v)) return '';
+    return mb_substr(trim((string)$v), 0, $max, 'UTF-8');
+}
+// متنی که ممکن است در صفحه‌ی مدیریت نشان داده شود: نویسه‌های خطرناک حذف می‌شوند
+function cleanTxt($v, $max) {
+    $s = S($v, $max);
+    return preg_replace('/[<>"\'`\\\\]/u', '', $s);
+}
+function maskTo($t) {
+    if (strpos($t, '@') !== false) return preg_replace('/^(.).*(@.*)$/u', '$1***$2', $t);
+    return preg_replace('/^(\d{4})\d{3}(\d{4})$/', '$1***$2', $t);
+}
+function jo($a) { return (is_array($a) && $a) ? $a : new stdClass(); }
+function findById($list, $id) {
+    if (!is_array($list)) return null;
+    foreach ($list as $x) {
+        if (is_array($x) && isset($x['id']) && (string)$x['id'] === (string)$id) return $x;
+    }
+    return null;
+}
 
 // ---------- محدودیت تعداد درخواست (قفل‌دار، با پاک‌سازی خودکار) ----------
 function limited($key, $max) {
@@ -124,6 +250,108 @@ function limited($key, $max) {
     return count($hits) > $max;
 }
 
+// ---------- ذخیره‌سازی روی سرور ----------
+function dataDir() {
+    static $d = null;
+    if ($d !== null) return $d;
+    $cands = [];
+    if (env('DATA_DIR')) $cands[] = rtrim((string)env('DATA_DIR'), '/');
+    $cands[] = dirname(__DIR__) . '/decotak-data';
+    $cands[] = __DIR__ . '/decotak-data';
+    foreach ($cands as $c) {
+        if (!is_dir($c)) @mkdir($c, 0750, true);
+        if (is_dir($c) && is_writable($c)) {
+            if (!is_file($c . '/.htaccess')) {
+                @file_put_contents($c . '/.htaccess', "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n");
+            }
+            $d = $c;
+            return $d;
+        }
+    }
+    $d = '';
+    return $d;
+}
+function needStorage() {
+    if (dataDir() === '') fail('storage', 'data dir not writable');
+}
+function atomicWrite($file, $content) {
+    $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+    if (@file_put_contents($tmp, $content) === false) fail('storage', 'write failed');
+    if (!@rename($tmp, $file)) { @unlink($tmp); fail('storage', 'rename failed'); }
+    @chmod($file, 0640);
+}
+function readJsonFile($file) {
+    if (!is_file($file)) return [];
+    $j = json_decode((string)@file_get_contents($file), true);
+    return is_array($j) ? $j : [];
+}
+function lockFp() {
+    static $fp = null;
+    if ($fp === null) $fp = @fopen(dataDir() . '/lock.dat', 'c');
+    return $fp;
+}
+function withLock($fn) {
+    needStorage();
+    $fp = lockFp();
+    if ($fp) flock($fp, LOCK_EX);
+    try {
+        return $fn();
+    } finally {
+        if ($fp) flock($fp, LOCK_UN);
+    }
+}
+function dbLoad() {
+    if (dataDir() === '') return [];
+    return readJsonFile(dataDir() . '/db.json');
+}
+// خواندن، تغییر و نوشتن اتمیک پایگاه داده‌ی JSON
+function dbTx($fn) {
+    return withLock(function () use ($fn) {
+        $db = dbLoad();
+        $orig = $db;
+        $r = $fn($db);
+        if ($db != $orig) atomicWrite(dataDir() . '/db.json', json_encode($db, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+        return $r;
+    });
+}
+
+// ---------- تصاویر: داده‌ی base64 به فایل واقعی روی هاست تبدیل می‌شود ----------
+function uploadDir() {
+    $d = __DIR__ . '/uploads';
+    if (!is_dir($d)) @mkdir($d, 0755, true);
+    if (is_dir($d) && !is_file($d . '/.htaccess')) {
+        @file_put_contents($d . '/.htaccess', "Options -Indexes -ExecCGI\n<FilesMatch \"\\.(php|phtml|php[0-9]|pl|py|cgi|sh|html?)$\">\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder allow,deny\nDeny from all\n</IfModule>\n</FilesMatch>\n");
+    }
+    return $d;
+}
+function saveDataImage($uri) {
+    if (!is_string($uri) || strncmp($uri, 'data:image/', 11) !== 0) return $uri;
+    $p = strpos($uri, ';base64,');
+    if ($p === false || $p > 30) return $uri;
+    $bin = base64_decode(substr($uri, $p + 8), true);
+    if ($bin === false || $bin === '' || strlen($bin) > 8 * 1024 * 1024) return $uri;
+    $info = @getimagesizefromstring($bin);
+    if (!$info) return $uri;
+    $map = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif'];
+    if (defined('IMAGETYPE_WEBP')) $map[IMAGETYPE_WEBP] = 'webp';
+    if (!isset($map[$info[2]])) return $uri;
+    $dir = uploadDir();
+    if (!is_dir($dir) || !is_writable($dir)) return $uri;
+    $name = 'img_' . substr(sha1($bin), 0, 24) . '.' . $map[$info[2]];
+    $path = $dir . '/' . $name;
+    if (!is_file($path) && @file_put_contents($path, $bin) === false) return $uri;
+    return '/uploads/' . $name;
+}
+function convertImages($v) {
+    if (is_string($v)) {
+        return (strlen($v) > 100 && strncmp($v, 'data:image/', 11) === 0) ? saveDataImage($v) : $v;
+    }
+    if (is_array($v)) {
+        foreach ($v as $k => $x) $v[$k] = convertImages($x);
+    }
+    return $v;
+}
+
 // ---------- ارتباط با سرویس‌ها ----------
 function postJson($url, $headers, $body) {
     $ch = curl_init($url);
@@ -146,36 +374,41 @@ function postJson($url, $headers, $body) {
         $msg = is_array($j) ? ($j['message'] ?? $j['Message'] ?? '') : $t;
         fail('provider', substr((string)($msg ?: ('HTTP ' . $status)), 0, 180));
     }
+    $j = json_decode($t, true);
+    if (is_array($j) && isset($j['status']) && (int)$j['status'] !== 1) {
+        fail('provider', substr((string)($j['message'] ?? ('status ' . $j['status'])), 0, 180));
+    }
     return $t;
 }
 
-function templateParams($ev, $params) {
-    global $TEMPLATE_PARAMS, $PARAM_DEFAULT;
-    $out = [];
-    foreach (($TEMPLATE_PARAMS[$ev] ?? []) as $name) {
-        $v = (is_array($params) && isset($params[$name])) ? (string)$params[$name] : '';
-        if ($v === '') $v = $PARAM_DEFAULT[$name] ?? '-';
-        $out[] = ['name' => $name, 'value' => mb_substr($v, 0, 100, 'UTF-8')];
-    }
-    return $out;
-}
-
-function sendSms($to, $text, $ev, $params = []) {
+function sendSms($to, $text, $ev, $vals = []) {
     global $TEMPLATES;
     if (!smsOn()) fail('sms_not_configured');
     $id = ($ev && isset($TEMPLATES[$ev])) ? $TEMPLATES[$ev] : null;
     $hdr = ['x-api-key' => env('SMSIR_API_KEY')];
     if ($id) {
-        return postJson('https://api.sms.ir/v1/send/verify', $hdr, [
-            'mobile' => $to,
-            'templateId' => (int)$id,
-            'parameters' => templateParams($ev, $params),
-        ]);
+        $last = null;
+        foreach (paramSets($ev) as $names) {
+            $params = [];
+            foreach ($names as $n) $params[] = ['name' => $n, 'value' => paramValue($n, $vals)];
+            try {
+                return postJson('https://api.sms.ir/v1/send/verify', $hdr, [
+                    'mobile' => $to,
+                    'templateId' => (int)$id,
+                    'parameters' => $params,
+                ]);
+            } catch (NotifyError $e) {
+                $last = $e;
+            }
+        }
+        throw $last;
     }
     if (!lineOn()) fail('line_required');
+    $name = paramValue('NAME', $vals);
+    $text = str_ireplace(['#NAME#', '#CODE#', '#DATE#'], [$name, paramValue('CODE', $vals), paramValue('DATE', $vals)], (string)($text ?: ''));
     return postJson('https://api.sms.ir/v1/send/bulk', $hdr, [
         'lineNumber' => (int) env('SMSIR_LINE'),
-        'messageText' => mb_substr((string)($text ?: ''), 0, 500, 'UTF-8'),
+        'messageText' => mb_substr($text, 0, 500, 'UTF-8'),
         'mobiles' => [$to],
     ]);
 }
@@ -274,7 +507,236 @@ function sendMail($to, $subject, $text) {
 }
 
 function sign($s) {
-    return hash_hmac('sha256', $s, env('OTP_SECRET'));
+    return hash_hmac('sha256', $s, (string) env('OTP_SECRET'));
+}
+
+// ---------- کد تأیید (OTP) ----------
+function otpIssue($purpose, $to) {
+    $code = (string) random_int(10000, 99999);
+    $exp = (int)(microtime(true) * 1000) + 5 * 60 * 1000;
+    return [$code, $exp . '.' . sign("$purpose:$to:$code:$exp")];
+}
+function otpOk($purpose, $to, $code, $token) {
+    $parts = explode('.', (string)$token, 2);
+    $exp = $parts[0];
+    $sig = isset($parts[1]) ? $parts[1] : '';
+    $code = (string)$code;
+    return ctype_digit($exp) && (float)$exp > microtime(true) * 1000
+        && $sig !== '' && hash_equals(sign("$purpose:$to:$code:$exp"), $sig);
+}
+// نشست مشتری (باشگاه مشتریان)
+function custToken($ph) {
+    $exp = time() + CUST_TTL;
+    return $ph . '.' . $exp . '.' . sign("cust:$ph:$exp");
+}
+function custAuth($tok) {
+    if (!env('OTP_SECRET')) return '';
+    $p = explode('.', (string)$tok);
+    if (count($p) !== 3 || !okPhone($p[0]) || !ctype_digit($p[1]) || (int)$p[1] < time()) return '';
+    return hash_equals(sign('cust:' . $p[0] . ':' . $p[1]), $p[2]) ? $p[0] : '';
+}
+
+// ---------- کاربران پنل مدیریت (فقط مدیر کل، مدیر فروش، مدیر تولید) ----------
+function usersFile() { return dataDir() . '/users.json'; }
+function loadUsers() {
+    global $CFG;
+    if (dataDir() === '') return [];
+    $users = readJsonFile(usersFile());
+    $cfgUsers = (!empty($CFG['USERS']) && is_array($CFG['USERS'])) ? $CFG['USERS'] : [];
+    $reseed = (bool) env('USERS_RESEED');
+    $changed = false;
+    $seen = [];
+    foreach ($cfgUsers as $c) {
+        if (!is_array($c)) continue;
+        $role = (string)($c['r'] ?? $c['role'] ?? '');
+        $u = strtolower(trim((string)($c['u'] ?? $c['user'] ?? '')));
+        $pass = (string)($c['pass'] ?? '');
+        if (!in_array($role, ['admin', 'sales', 'prod'], true) || $u === '' || $pass === '' || isset($seen[$role])) continue;
+        $seen[$role] = 1;
+        $oldKey = null;
+        foreach ($users as $k => $x) {
+            if (isset($x['r']) && $x['r'] === $role) { $oldKey = $k; break; }
+        }
+        $isHash = (bool) preg_match('/^\$(2y|2a|argon2i|argon2id)\$/', $pass);
+        if ($oldKey !== null) {
+            if (!$reseed) continue;
+            $x = $users[$oldKey];
+            $same = $isHash ? (($x['h'] ?? '') === $pass) : password_verify($pass, (string)($x['h'] ?? ''));
+            if ($same && $oldKey === $u) continue;
+            unset($users[$oldKey]);
+        } else {
+            $x = [];
+        }
+        $users[$u] = [
+            'u' => $u,
+            'n' => S($c['n'] ?? $c['name'] ?? $u, 60),
+            'r' => $role,
+            'ph' => digits(S($c['ph'] ?? ($x['ph'] ?? ''), 20)),
+            'em' => S($c['em'] ?? ($x['em'] ?? ''), 120),
+            'h' => $isHash ? $pass : password_hash($pass, PASSWORD_DEFAULT),
+        ];
+        $changed = true;
+    }
+    if ($changed) atomicWrite(usersFile(), json_encode($users, JSON_UNESCAPED_UNICODE));
+    return $users;
+}
+function usersOut($users) {
+    $o = [];
+    foreach ($users as $x) $o[] = ['u' => $x['u'], 'n' => $x['n'], 'r' => $x['r'], 'ph' => $x['ph'] ?? '', 'em' => $x['em'] ?? ''];
+    return $o;
+}
+function pubUser($x) { return ['u' => $x['u'], 'n' => $x['n'], 'r' => $x['r']]; }
+function usersUpdate($fn) {
+    return withLock(function () use ($fn) {
+        $users = loadUsers();
+        $r = $fn($users);
+        atomicWrite(usersFile(), json_encode($users, JSON_UNESCAPED_UNICODE));
+        return $r;
+    });
+}
+
+function isHttps() {
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+}
+function sessFile() { return dataDir() . '/sessions.json'; }
+function sessPrune($s) {
+    $now = time();
+    foreach ($s as $k => $v) { if (!is_array($v) || ($v['exp'] ?? 0) < $now) unset($s[$k]); }
+    return $s;
+}
+function sessStart($u) {
+    $token = bin2hex(random_bytes(24));
+    $h = hash('sha256', $token);
+    withLock(function () use ($h, $u) {
+        $s = sessPrune(readJsonFile(sessFile()));
+        $s[$h] = ['u' => $u, 'exp' => time() + SESSION_TTL];
+        atomicWrite(sessFile(), json_encode($s));
+    });
+    header('Set-Cookie: dts=' . $token . '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' . SESSION_TTL . (isHttps() ? '; Secure' : ''));
+}
+function sessDrop($u, $keepHash = '', $onlyHash = '') {
+    withLock(function () use ($u, $keepHash, $onlyHash) {
+        $s = sessPrune(readJsonFile(sessFile()));
+        foreach ($s as $k => $v) {
+            if ($onlyHash !== '' && $k === $onlyHash) unset($s[$k]);
+            elseif ($onlyHash === '' && ($v['u'] ?? '') === $u && $k !== $keepHash) unset($s[$k]);
+        }
+        atomicWrite(sessFile(), json_encode($s, JSON_FORCE_OBJECT));
+    });
+}
+function curHash() {
+    $tok = $_COOKIE['dts'] ?? '';
+    if (!is_string($tok) || !preg_match('/^[a-f0-9]{48}$/', $tok)) return '';
+    return hash('sha256', $tok);
+}
+function currentUser() {
+    static $cache = false;
+    if ($cache !== false) return $cache;
+    $cache = null;
+    if (dataDir() === '') return null;
+    $h = curHash();
+    if ($h === '') return null;
+    $s = readJsonFile(sessFile());
+    if (empty($s[$h]) || ($s[$h]['exp'] ?? 0) < time()) return null;
+    $users = loadUsers();
+    $u = $s[$h]['u'] ?? '';
+    if (!isset($users[$u])) return null;
+    $cache = $users[$u];
+    return $cache;
+}
+function requireStaff($roles = null) {
+    $u = currentUser();
+    if (!$u) J(401, ['ok' => false, 'error' => 'auth']);
+    if (($_SERVER['HTTP_X_DT'] ?? '') !== '1') J(403, ['ok' => false, 'error' => 'csrf']);
+    if ($roles && !in_array($u['r'], $roles, true)) J(403, ['ok' => false, 'error' => 'forbidden']);
+    return $u;
+}
+// هر نقش اجازه‌ی تغییر کدام بخش‌ها را دارد
+function roleKeys($r) {
+    if ($r === 'admin') return ['PR', 'BU', 'CT', 'T', 'POSTS', 'OR', 'IV', 'CL'];
+    if ($r === 'sales') return ['PR', 'OR', 'CL'];
+    if ($r === 'prod') return ['PR', 'OR', 'IV'];
+    return [];
+}
+// تنظیماتی که نباید برای بازدیدکننده یا نقش‌های دیگر فرستاده شود
+function tPublic($T) {
+    if (!is_array($T)) return new stdClass();
+    foreach (['adminPhone', 'adminEmail', 'prodPhone', 'smsOn', 'mailOn', 'testMode'] as $k) unset($T[$k]);
+    return jo($T);
+}
+
+// ---------- ثبت سابقه و ارسال رویدادهای پیامکی ----------
+function addLog($entry) {
+    try {
+        dbTx(function (&$db) use ($entry) {
+            $l = (isset($db['LOG']) && is_array($db['LOG'])) ? $db['LOG'] : [];
+            array_unshift($l, $entry);
+            $db['LOG'] = array_slice($l, 0, 60);
+        });
+    } catch (Throwable $e) {
+    }
+}
+
+function notifyEvent($ev, $code, $date, $at) {
+    $defs = eventsDef();
+    if (!isset($defs[$ev])) return;
+    $kind = $defs[$ev][0];
+    $db = dbLoad();
+    $T = (isset($db['T']) && is_array($db['T'])) ? $db['T'] : [];
+    $order = null;
+    foreach ((isset($db['OR']) && is_array($db['OR']) ? $db['OR'] : []) as $o) {
+        if (is_array($o) && (string)($o['id'] ?? '') === (string)$code) { $order = $o; break; }
+    }
+    $cl = (isset($db['CL']) && is_array($db['CL'])) ? $db['CL'] : [];
+    $name = '';
+    $ph = '';
+    $em = '';
+    $who = '';
+    if ($kind === 'c') {
+        $who = 'مشتری';
+        if ($order) {
+            $ph = (string)($order['ph'] ?? '');
+            $em = (string)($order['em'] ?? '');
+            $name = (string)($order['cu'] ?? '');
+        } elseif (okPhone((string)$code)) {
+            $ph = (string)$code;
+        }
+        if ($name === '' && $ph !== '' && isset($cl[$ph]['name'])) $name = (string)$cl[$ph]['name'];
+        if ($em === '' && $ph !== '' && isset($cl[$ph]['em'])) $em = (string)$cl[$ph]['em'];
+    } elseif ($kind === 'a') {
+        $who = 'مدیر';
+        $ph = (string)($T['adminPhone'] ?? '');
+        $em = (string)($T['adminEmail'] ?? '');
+        if ($order) $name = (string)($order['cu'] ?? '');
+    } else {
+        $who = 'مدیر تولید';
+        $ph = (string)($T['prodPhone'] ?? '');
+    }
+    $ph = digits($ph);
+    if ($name === '') $name = 'مشتری';
+    $stage = ($order && isset($order['st']) && isset(ST_NAMES[(int)$order['st']])) ? ST_NAMES[(int)$order['st']] : '';
+    $text = str_ireplace(['#NAME#', '#CODE#', '#DATE#', '#STAGE#'], [$name, $code, $date, $stage], $defs[$ev][1]);
+    $tplKey = ($ev === 'prod_order_confirmed') ? 'order_confirmed' : $ev;
+    $vals = ['CODE' => $code, 'DATE' => $date, 'NAME' => $name, 'name' => $name];
+    $res = [];
+    if (($T['smsOn'] ?? '1') !== '0' && okPhone($ph)) {
+        try {
+            sendSms($ph, $text, $tplKey, $vals);
+            $res[] = 'پیامک: ارسال شد';
+        } catch (NotifyError $e) {
+            if (in_array($e->errCode, ['sms_not_configured', 'line_required'], true)) $res[] = 'پیامک: سرویس متصل نیست';
+            else $res[] = 'پیامک: ناموفق' . (env('DEBUG') && $e->detail ? ' (' . $e->detail . ')' : '');
+        }
+    }
+    if ($kind !== 'p' && ($T['mailOn'] ?? '1') !== '0' && $em !== '' && okMail($em) && mailOn()) {
+        try {
+            sendMail($em, 'Decotak', $text);
+            $res[] = 'ایمیل: ارسال شد';
+        } catch (NotifyError $e) {
+            $res[] = 'ایمیل: ناموفق';
+        }
+    }
+    addLog(['t' => $at, 'ev' => $ev, 'to' => $who, 'x' => $text, 'st' => $res ? implode(' · ', $res) : 'بدون شماره/ایمیل مقصد']);
 }
 
 // ---------- هندلر اصلی ----------
@@ -283,10 +745,405 @@ $ip = $_SERVER['REMOTE_ADDR'] ?? 'x';
 if (env('TRUST_PROXY') && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
     $ip = trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
 }
-$action = $b['action'] ?? '';
+$action = is_string($b['action'] ?? '') ? ($b['action'] ?? '') : '';
+$nowAt = date('Y-m-d H:i');
 
 try {
+
+    // ===== اطلاعات عمومی سایت (برای همه‌ی بازدیدکنندگان) =====
+    if ($action === 'pub') {
+        $db = dbLoad();
+        $cu = currentUser();
+        $user = $cu ? pubUser($cu) : null;
+        if (!isset($db['PR']) || !is_array($db['PR'])) J(200, ['ok' => true, 'empty' => true, 'user' => $user]);
+        $pr = array_values(array_filter($db['PR'], function ($p) { return is_array($p) && !empty($p['on']); }));
+        $posts = array_values(array_filter((isset($db['POSTS']) && is_array($db['POSTS'])) ? $db['POSTS'] : [], function ($p) { return is_array($p) && !empty($p['on']); }));
+        J(200, [
+            'ok' => true,
+            'user' => $user,
+            'PR' => $pr,
+            'BU' => (isset($db['BU']) && is_array($db['BU'])) ? array_values($db['BU']) : [],
+            'CT' => jo($db['CT'] ?? []),
+            'T' => tPublic($db['T'] ?? []),
+            'POSTS' => $posts,
+            'hasPosts' => isset($db['POSTS']),
+        ]);
+    }
+
+    // ===== پیگیری سفارش با کد =====
+    if ($action === 'track') {
+        if (limited('trk:' . $ip, 120)) J(429, ['ok' => false, 'error' => 'rate']);
+        $code = strtolower(trim(digits(S($b['code'] ?? '', 30))));
+        $db = dbLoad();
+        foreach ((isset($db['OR']) && is_array($db['OR']) ? $db['OR'] : []) as $o) {
+            if (is_array($o) && strtolower((string)($o['id'] ?? '')) === $code && $code !== '') {
+                $h = [];
+                foreach ((isset($o['h']) && is_array($o['h']) ? $o['h'] : []) as $x) {
+                    $x = (string)$x;
+                    if (strpos($x, 'رد کنترل') !== false || strncmp($x, 'یادداشت', 14) === 0) continue;
+                    $h[] = $x;
+                }
+                J(200, ['ok' => true, 'order' => ['id' => $o['id'], 'est' => (string)($o['est'] ?? ''), 'st' => (int)($o['st'] ?? 0), 'h' => $h]]);
+            }
+        }
+        J(200, ['ok' => true, 'order' => null]);
+    }
+
+    // ===== ثبت سفارش از سایت =====
+    if ($action === 'order_create') {
+        if (limited('ord:' . $ip, 15)) J(429, ['ok' => false, 'error' => 'rate']);
+        $name = cleanTxt($b['name'] ?? '', 80);
+        $ph = digits(S($b['phone'] ?? '', 20));
+        $em = S($b['email'] ?? '', 120);
+        $ad = cleanTxt($b['address'] ?? '', 500);
+        $at = cleanTxt($b['at'] ?? '', 40);
+        if ($at === '') $at = $nowAt;
+        $est = cleanTxt($b['est'] ?? '', 40);
+        if ($name === '' || !okPhone($ph) || $ad === '') J(400, ['ok' => false, 'error' => 'bad_input']);
+        if ($em !== '' && !okMail($em)) $em = '';
+        $items = is_array($b['items'] ?? null) ? array_slice($b['items'], 0, 40) : [];
+        if (!$items) J(400, ['ok' => false, 'error' => 'empty_cart']);
+        $custPhone = custAuth((string)($b['ctoken'] ?? ''));
+        $usePts = !empty($b['usePts']) && $custPhone === $ph;
+        $res = dbTx(function (&$db) use ($items, $name, $ph, $em, $ad, $at, $est, $usePts) {
+            if (!isset($db['PR']) || !is_array($db['PR'])) return ['ok' => false, 'error' => 'not_initialized'];
+            $lines = [];
+            $names = [];
+            $tot = 0;
+            foreach ($items as $it) {
+                if (!is_array($it)) continue;
+                $k = (($it['k'] ?? 'p') === 'b') ? 'b' : 'p';
+                $id = (int)($it['id'] ?? 0);
+                $q = max(1, min(99, (int)($it['q'] ?? 1)));
+                if ($k === 'p') {
+                    $p = findById($db['PR'], $id);
+                    if (!$p || empty($p['on'])) return ['ok' => false, 'error' => 'bad_item'];
+                    if ((int)($p['s'] ?? 0) <= 0) return ['ok' => false, 'error' => 'out_of_stock', 'detail' => (string)($p['n'] ?? '')];
+                    $tot += (int)round((float)($p['p'] ?? 0)) * $q;
+                    $names[] = ($p['n'] ?? '') . ' ×' . $q;
+                    $lines[] = ['id' => $id, 'q' => $q];
+                } else {
+                    $bu = findById(isset($db['BU']) ? $db['BU'] : [], $id);
+                    if (!$bu) return ['ok' => false, 'error' => 'bad_item'];
+                    $tot += (int)round((float)($bu['price'] ?? 0)) * $q;
+                    $names[] = ($bu['n'] ?? '') . ' ×' . $q;
+                    foreach ((isset($bu['items']) && is_array($bu['items']) ? $bu['items'] : []) as $pid) $lines[] = ['id' => (int)$pid, 'q' => $q];
+                }
+            }
+            if (!$lines) return ['ok' => false, 'error' => 'bad_item'];
+            $T = (isset($db['T']) && is_array($db['T'])) ? $db['T'] : [];
+            $fee = (int)($T['shipFee'] ?? 0);
+            $cl = (isset($db['CL']) && is_array($db['CL'])) ? $db['CL'] : [];
+            $prof = isset($cl[$ph]) && is_array($cl[$ph]) ? $cl[$ph] : ['name' => '', 'em' => '', 'ad' => '', 'pts' => 0, 'life' => 0, 'hist' => [], 'since' => $at];
+            if (!isset($prof['hist']) || !is_array($prof['hist'])) $prof['hist'] = [];
+            $dsc = 0;
+            if ($usePts && (int)($prof['pts'] ?? 0) > 0) {
+                $dsc = min((int)$prof['pts'] * PT_VAL, $tot);
+                $u = (int)ceil($dsc / PT_VAL);
+                $prof['pts'] = (int)$prof['pts'] - $u;
+                array_unshift($prof['hist'], ['t' => $at, 'd' => 'استفاده در خرید', 'v' => -$u]);
+            }
+            if (($prof['name'] ?? '') === '') $prof['name'] = $name;
+            if (($prof['em'] ?? '') === '') $prof['em'] = $em;
+            $prof['ad'] = $ad;
+            $cl[$ph] = $prof;
+            $db['CL'] = $cl;
+            if (!isset($db['OR']) || !is_array($db['OR'])) $db['OR'] = [];
+            $max = 1040;
+            $first = true;
+            foreach ($db['OR'] as $o) {
+                $n = (int)preg_replace('/\D/', '', (string)($o['id'] ?? ''));
+                if ($n > $max) $max = $n;
+                if ((string)($o['ph'] ?? '') === $ph) $first = false;
+            }
+            $id = 'DT-' . ($max + 1);
+            array_unshift($db['OR'], [
+                'id' => $id, 'cu' => $name, 'ph' => $ph, 'ad' => $ad, 'ts' => (int)(microtime(true) * 1000), 'em' => $em,
+                'dsc' => $dsc, 'it' => implode('، ', $names), 'lines' => $lines, 'tot' => $tot - $dsc, 'fee' => $fee,
+                'est' => $est, 'st' => 0, 'h' => ['ثبت سفارش از سایت · ' . $at],
+            ]);
+            return ['ok' => true, 'id' => $id, 'first' => $first];
+        });
+        if (empty($res['ok'])) J(200, $res);
+        respondEarly(200, ['ok' => true, 'id' => $res['id']]);
+        notifyEvent('order_new', $res['id'], '', $at);
+        if (!empty($res['first'])) notifyEvent('signup', $res['id'], '', $at);
+        exit;
+    }
+
+    // ===== ورود مشتری با کد پیامکی =====
+    if ($action === 'cust_otp_send') {
+        $ph = digits(S($b['phone'] ?? '', 20));
+        if (!env('OTP_SECRET') || !smsOn()) J(200, ['ok' => false, 'error' => 'otp_not_configured']);
+        if (!okPhone($ph)) J(400, ['ok' => false, 'error' => 'bad_input']);
+        if (limited('cip:' . $ip, 30) || limited('send:' . $ph, 6)) J(429, ['ok' => false, 'error' => 'rate']);
+        list($code, $token) = otpIssue('login', $ph);
+        sendSms($ph, "دکوتاک: کد تأیید شما $code", 'otp', ['CODE' => $code]);
+        J(200, ['ok' => true, 'token' => $token]);
+    }
+
+    if ($action === 'cust_login') {
+        $ph = digits(S($b['phone'] ?? '', 20));
+        if (!env('OTP_SECRET') || !okPhone($ph)) J(200, ['ok' => false]);
+        if (limited('verify:' . $ph, 10)) J(429, ['ok' => false, 'error' => 'rate']);
+        if (!otpOk('login', $ph, digits(S($b['code'] ?? '', 10)), (string)($b['token'] ?? ''))) J(200, ['ok' => false, 'error' => 'bad_code']);
+        $at = cleanTxt($b['at'] ?? '', 40);
+        if ($at === '') $at = $nowAt;
+        $isNew = dbTx(function (&$db) use ($ph, $at) {
+            $cl = (isset($db['CL']) && is_array($db['CL'])) ? $db['CL'] : [];
+            if (isset($cl[$ph])) return false;
+            $cl[$ph] = ['name' => '', 'em' => '', 'ad' => '', 'pts' => 0, 'life' => 0, 'hist' => [], 'since' => $at];
+            $db['CL'] = $cl;
+            return true;
+        });
+        $out = ['ok' => true, 'ctoken' => custToken($ph)];
+        $out += custProfileOut($ph);
+        if ($isNew) {
+            respondEarly(200, $out);
+            notifyEvent('signup', $ph, '', $at);
+            exit;
+        }
+        J(200, $out);
+    }
+
+    if ($action === 'cust_me' || $action === 'cust_save') {
+        $ph = custAuth((string)($b['ctoken'] ?? ''));
+        if ($ph === '') J(200, ['ok' => false, 'error' => 'bad_token']);
+        if ($action === 'cust_save') {
+            $upd = [];
+            if (isset($b['name'])) $upd['name'] = cleanTxt($b['name'], 80);
+            if (isset($b['em'])) { $e = S($b['em'], 120); $upd['em'] = okMail($e) ? $e : ''; }
+            if (isset($b['ad'])) $upd['ad'] = cleanTxt($b['ad'], 500);
+            dbTx(function (&$db) use ($ph, $upd) {
+                $cl = (isset($db['CL']) && is_array($db['CL'])) ? $db['CL'] : [];
+                $p = (isset($cl[$ph]) && is_array($cl[$ph])) ? $cl[$ph] : ['name' => '', 'em' => '', 'ad' => '', 'pts' => 0, 'life' => 0, 'hist' => [], 'since' => ''];
+                foreach ($upd as $k => $v) $p[$k] = $v;
+                $cl[$ph] = $p;
+                $db['CL'] = $cl;
+            });
+        }
+        J(200, ['ok' => true] + custProfileOut($ph));
+    }
+
+    // ===== ورود و خروج کارکنان =====
+    if ($action === 'login') {
+        $u = strtolower(S($b['u'] ?? '', 60));
+        $p = is_string($b['p'] ?? '') ? (string)($b['p'] ?? '') : '';
+        if (limited('login:' . $ip, 40) || limited('loginu:' . $u, 12)) J(429, ['ok' => false, 'error' => 'rate']);
+        needStorage();
+        $users = loadUsers();
+        if (!$users) J(200, ['ok' => false, 'error' => 'users_not_configured']);
+        $x = isset($users[$u]) ? $users[$u] : null;
+        if (!$x || !password_verify($p, (string)($x['h'] ?? ''))) {
+            usleep(500000);
+            J(200, ['ok' => false, 'error' => 'bad_login']);
+        }
+        sessStart($x['u']);
+        J(200, ['ok' => true, 'user' => pubUser($x)]);
+    }
+
+    if ($action === 'logout') {
+        $h = curHash();
+        if ($h !== '' && dataDir() !== '') sessDrop('', '', $h);
+        header('Set-Cookie: dts=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+        J(200, ['ok' => true]);
+    }
+
+    // ===== فراموشی رمز (کد به موبایل/ایمیل ثبت‌شده‌ی خود کاربر می‌رود) =====
+    if ($action === 'pw_forgot_send') {
+        $u = strtolower(S($b['u'] ?? '', 60));
+        $ch = (($b['channel'] ?? '') === 'email') ? 'email' : 'sms';
+        if (!env('OTP_SECRET') || ($ch === 'sms' ? !smsOn() : !mailOn())) J(200, ['ok' => false, 'error' => 'otp_not_configured']);
+        if (limited('fp:' . $ip, 8) || limited('fpu:' . $u, 5)) J(429, ['ok' => false, 'error' => 'rate']);
+        needStorage();
+        $users = loadUsers();
+        $x = isset($users[$u]) ? $users[$u] : null;
+        $to = $x ? (string)($ch === 'sms' ? ($x['ph'] ?? '') : ($x['em'] ?? '')) : '';
+        if ($to === '') J(200, ['ok' => false, 'error' => 'cannot_send']);
+        list($code, $token) = otpIssue('pw:' . $u, $to);
+        if ($ch === 'sms') sendSms($to, "دکوتاک: کد تأیید شما $code", 'otp', ['CODE' => $code]);
+        else sendMail($to, 'کد تأیید دکوتاک', "کد تأیید شما: $code\nاین کد ۵ دقیقه اعتبار دارد.");
+        J(200, ['ok' => true, 'token' => $token, 'to' => maskTo($to)]);
+    }
+
+    if ($action === 'pw_forgot_done') {
+        $u = strtolower(S($b['u'] ?? '', 60));
+        $pass = is_string($b['pass'] ?? '') ? (string)$b['pass'] : '';
+        if (!env('OTP_SECRET') || strlen($pass) < 8 || strlen($pass) > 200) J(200, ['ok' => false, 'error' => 'bad_input']);
+        if (limited('fv:' . $u, 10) || limited('fvi:' . $ip, 20)) J(429, ['ok' => false, 'error' => 'rate']);
+        needStorage();
+        $users = loadUsers();
+        $x = isset($users[$u]) ? $users[$u] : null;
+        $good = false;
+        if ($x) {
+            foreach ([(string)($x['ph'] ?? ''), (string)($x['em'] ?? '')] as $t) {
+                if ($t !== '' && otpOk('pw:' . $u, $t, digits(S($b['code'] ?? '', 10)), (string)($b['token'] ?? ''))) { $good = true; break; }
+            }
+        }
+        if (!$good) J(200, ['ok' => false, 'error' => 'bad_code']);
+        usersUpdate(function (&$users) use ($u, $pass) {
+            $users[$u]['h'] = password_hash($pass, PASSWORD_DEFAULT);
+        });
+        sessDrop($u);
+        J(200, ['ok' => true]);
+    }
+
+    // ===== از اینجا به بعد فقط کارکنان واردشده =====
+    if ($action === 'state') {
+        $u = requireStaff();
+        $db = dbLoad();
+        $users = ($u['r'] === 'admin') ? usersOut(loadUsers()) : [];
+        if (!isset($db['PR']) || !is_array($db['PR'])) J(200, ['ok' => true, 'empty' => true, 'users' => $users]);
+        $out = [
+            'ok' => true,
+            'PR' => array_values($db['PR']),
+            'BU' => (isset($db['BU']) && is_array($db['BU'])) ? array_values($db['BU']) : [],
+            'CT' => jo($db['CT'] ?? []),
+            'T' => ($u['r'] === 'admin') ? jo($db['T'] ?? []) : tPublic($db['T'] ?? []),
+            'POSTS' => (isset($db['POSTS']) && is_array($db['POSTS'])) ? array_values($db['POSTS']) : [],
+            'OR' => (isset($db['OR']) && is_array($db['OR'])) ? array_values($db['OR']) : [],
+            'users' => $users,
+        ];
+        if ($u['r'] === 'admin' || $u['r'] === 'prod') $out['IV'] = (isset($db['IV']) && is_array($db['IV'])) ? array_values($db['IV']) : [];
+        if ($u['r'] === 'admin' || $u['r'] === 'sales') $out['CL'] = jo($db['CL'] ?? []);
+        if ($u['r'] === 'admin') $out['LOG'] = (isset($db['LOG']) && is_array($db['LOG'])) ? array_values($db['LOG']) : [];
+        J(200, $out);
+    }
+
+    if ($action === 'save') {
+        $u = requireStaff();
+        needStorage();
+        $data = is_array($b['data'] ?? null) ? $b['data'] : [];
+        $deleted = is_array($b['deleted'] ?? null) ? $b['deleted'] : [];
+        $allowed = roleKeys($u['r']);
+        $lists = ['PR', 'BU', 'POSTS', 'IV', 'OR'];
+        foreach ($data as $k => $v) {
+            if (!in_array($k, $allowed, true)) J(403, ['ok' => false, 'error' => 'forbidden', 'detail' => (string)$k]);
+            if (!is_array($v)) J(400, ['ok' => false, 'error' => 'bad_input']);
+        }
+        $changedImg = [];
+        foreach (['PR', 'BU', 'T', 'POSTS'] as $k) {
+            if (isset($data[$k])) {
+                $conv = convertImages($data[$k]);
+                if ($conv != $data[$k]) $changedImg[] = $k;
+                $data[$k] = $conv;
+            }
+        }
+        $delIds = [];
+        if (in_array($u['r'], ['admin', 'sales'], true) && is_array($deleted['OR'] ?? null)) {
+            foreach ($deleted['OR'] as $d) $delIds[(string)$d] = true;
+        }
+        $out = dbTx(function (&$db) use ($data, $delIds, $lists, $changedImg) {
+            foreach ($data as $k => $v) {
+                if (in_array($k, $lists, true) && $k !== 'OR') {
+                    $db[$k] = array_values($v);
+                } elseif ($k === 'CT' || $k === 'T') {
+                    $db[$k] = $v;
+                }
+            }
+            if (isset($data['OR']) || $delIds) {
+                $inc = [];
+                $new = [];
+                foreach ((isset($data['OR']) ? $data['OR'] : []) as $o) {
+                    if (!is_array($o) || !isset($o['id'])) continue;
+                    $id = (string)$o['id'];
+                    $inc[$id] = true;
+                    if (!isset($delIds[$id])) $new[] = $o;
+                }
+                $keep = [];
+                foreach ((isset($db['OR']) && is_array($db['OR']) ? $db['OR'] : []) as $o) {
+                    $id = (string)($o['id'] ?? '');
+                    if (isset($delIds[$id])) continue;
+                    if (isset($data['OR']) && isset($inc[$id])) continue;
+                    $keep[] = $o;
+                }
+                $db['OR'] = array_merge($keep, $new);
+            }
+            if (isset($data['CL'])) {
+                $cl = (isset($db['CL']) && is_array($db['CL'])) ? $db['CL'] : [];
+                foreach ($data['CL'] as $ph => $p) {
+                    if (is_array($p)) $cl[(string)$ph] = $p;
+                }
+                $db['CL'] = $cl;
+            }
+            $o = [];
+            $o['OR'] = (isset($db['OR']) && is_array($db['OR'])) ? array_values($db['OR']) : [];
+            if (isset($data['CL'])) $o['CL'] = jo($db['CL']);
+            foreach ($changedImg as $k) $o[$k] = ($k === 'T') ? jo($db[$k]) : $db[$k];
+            return $o;
+        });
+        $res = ['ok' => true, 'data' => $out];
+        if ($u['r'] === 'admin') {
+            $db2 = dbLoad();
+            $res['log'] = (isset($db2['LOG']) && is_array($db2['LOG'])) ? array_values($db2['LOG']) : [];
+        }
+        J(200, $res);
+    }
+
+    if ($action === 'upload') {
+        requireStaff();
+        $d = $b['data'] ?? '';
+        $url = saveDataImage($d);
+        if (!is_string($url) || strncmp($url, '/uploads/', 9) !== 0) J(200, ['ok' => false, 'error' => 'bad_image']);
+        J(200, ['ok' => true, 'url' => $url]);
+    }
+
+    // سفارش حضوری (شماره‌ی سفارش را سرور می‌دهد تا با سفارش‌های سایت تکراری نشود)
+    if ($action === 'order_add_staff') {
+        $u = requireStaff(['admin', 'sales']);
+        $name = cleanTxt($b['name'] ?? '', 80);
+        $ph = digits(S($b['phone'] ?? '', 20));
+        $em = S($b['email'] ?? '', 120);
+        $at = cleanTxt($b['at'] ?? '', 40);
+        if ($at === '') $at = $nowAt;
+        if ($name === '') J(400, ['ok' => false, 'error' => 'bad_input']);
+        if ($ph !== '' && !okPhone($ph)) $ph = '';
+        if ($em !== '' && !okMail($em)) $em = '';
+        $lines = is_array($b['lines'] ?? null) ? array_slice($b['lines'], 0, 40) : [];
+        $res = dbTx(function (&$db) use ($lines, $name, $ph, $em, $at) {
+            $names = [];
+            $L = [];
+            $tot = 0;
+            foreach ($lines as $l) {
+                if (!is_array($l)) continue;
+                $p = findById(isset($db['PR']) ? $db['PR'] : [], (int)($l['id'] ?? 0));
+                if (!$p) continue;
+                $q = max(1, min(999, (int)($l['q'] ?? 1)));
+                $tot += (int)round((float)($p['p'] ?? 0)) * $q;
+                $names[] = ($p['n'] ?? '') . ' × ' . $q;
+                $L[] = ['id' => (int)$p['id'], 'q' => $q];
+            }
+            if (!$L) return ['ok' => false, 'error' => 'bad_item'];
+            if (!isset($db['OR']) || !is_array($db['OR'])) $db['OR'] = [];
+            $max = 1040;
+            foreach ($db['OR'] as $o) {
+                $n = (int)preg_replace('/\D/', '', (string)($o['id'] ?? ''));
+                if ($n > $max) $max = $n;
+            }
+            $order = [
+                'id' => 'DT-' . ($max + 1), 'cu' => $name, 'ph' => $ph, 'ts' => (int)(microtime(true) * 1000), 'em' => $em,
+                'it' => implode('، ', $names), 'lines' => $L, 'tot' => $tot, 'st' => 0, 'h' => ['ثبت سفارش حضوری · ' . $at],
+            ];
+            array_unshift($db['OR'], $order);
+            return ['ok' => true, 'order' => $order];
+        });
+        J(200, $res);
+    }
+
+    if ($action === 'event') {
+        $u = requireStaff();
+        if (limited('ev:' . $u['u'], 300)) J(429, ['ok' => false, 'error' => 'rate']);
+        $ev = preg_replace('/[^a-z_]/', '', strtolower((string)($b['ev'] ?? '')));
+        $defs = eventsDef();
+        if (!isset($defs[$ev])) J(400, ['ok' => false, 'error' => 'bad_event']);
+        $at = cleanTxt($b['at'] ?? '', 40);
+        notifyEvent($ev, cleanTxt($b['code'] ?? '', 80), cleanTxt($b['date'] ?? '', 60), $at !== '' ? $at : $nowAt);
+        $db = dbLoad();
+        J(200, ['ok' => true, 'log' => ($u['r'] === 'admin' && isset($db['LOG']) && is_array($db['LOG'])) ? array_values($db['LOG']) : []]);
+    }
+
     if ($action === 'status') {
+        $u = requireStaff();
         J(200, [
             'ok' => true,
             'sms' => smsOn(),
@@ -295,72 +1152,109 @@ try {
             'otp' => (bool) env('OTP_SECRET'),
             'provider' => 'sms.ir',
             'templates' => count($TEMPLATES),
-            'setup' => (bool) env('SETUP_KEY'),
+            'storage' => dataDir() !== '',
+            'users' => dataDir() !== '' ? count(loadUsers()) : 0,
             'otpWeak' => (bool) env('OTP_SECRET') && strlen((string) env('OTP_SECRET')) < 20,
         ]);
     }
 
-    if (limited('ip:' . $ip, 30)) J(429, ['ok' => false, 'error' => 'rate']);
-
-    // کلید راه‌اندازی اولیه‌ی پنل مدیریت (فقط مالک سایت می‌داند)
-    if ($action === 'setup_verify') {
-        $k = (string) env('SETUP_KEY');
-        if ($k === '') J(200, ['ok' => false, 'error' => 'setup_not_configured']);
-        if (limited('setup:' . $ip, 8)) J(429, ['ok' => false, 'error' => 'rate']);
-        J(200, ['ok' => hash_equals($k, (string)($b['key'] ?? ''))]);
-    }
-
     if ($action === 'sms') {
-        $ev = preg_replace('/[^a-z_]/', '', strtolower((string)($b['event'] ?? '')));
-        if (!okPhone($b['to'] ?? '') || empty($b['text']) || strlen((string)$b['text']) > 500) J(400, ['ok' => false]);
-        sendSms($b['to'], (string)$b['text'], $ev ?: null, is_array($b['params'] ?? null) ? $b['params'] : []);
+        $u = requireStaff();
+        if (limited('ssms:' . $u['u'], 120)) J(429, ['ok' => false, 'error' => 'rate']);
+        $to = digits(S($b['to'] ?? '', 20));
+        $text = S($b['text'] ?? '', 500);
+        if (!okPhone($to) || $text === '') J(400, ['ok' => false, 'error' => 'bad_input']);
+        sendSms($to, $text, null, []);
         J(200, ['ok' => true]);
     }
 
     if ($action === 'email') {
+        $u = requireStaff();
+        if (limited('semail:' . $u['u'], 120)) J(429, ['ok' => false, 'error' => 'rate']);
         if (!mailOn()) J(200, ['ok' => false, 'error' => 'email_not_configured']);
-        if (!okMail($b['to'] ?? '') || empty($b['text']) || strlen((string)$b['text']) > 2000) J(400, ['ok' => false]);
-        sendMail($b['to'], mb_substr((string)($b['subject'] ?? 'Decotak'), 0, 120, 'UTF-8'), (string)$b['text']);
+        $to = S($b['to'] ?? '', 120);
+        $text = S($b['text'] ?? '', 2000);
+        if (!okMail($to) || $text === '') J(400, ['ok' => false, 'error' => 'bad_input']);
+        sendMail($to, S($b['subject'] ?? 'Decotak', 120), $text);
         J(200, ['ok' => true]);
     }
 
-    if ($action === 'otp_send') {
-        $ch = (($b['channel'] ?? $b['kind'] ?? '') === 'email') ? 'email' : 'sms';
-        $to = (string)($b['to'] ?? $b['phone'] ?? '');
-        if (!env('OTP_SECRET') || ($ch === 'sms' ? !smsOn() : !mailOn())) J(200, ['ok' => false, 'error' => 'otp_not_configured']);
-        if ($ch === 'sms' ? !okPhone($to) : !okMail($to)) J(400, ['ok' => false]);
-        // هر شماره/ایمیل در ساعت حداکثر ۶ کد (جلوگیری از اسپم پیامک)
-        if (limited('send:' . $to, 6)) J(429, ['ok' => false, 'error' => 'rate']);
-        $code = (string) random_int(10000, 99999);
-        $exp = (int)(microtime(true) * 1000) + 5 * 60 * 1000;
-        if ($ch === 'sms') {
-            sendSms($to, "دکوتاک: کد تأیید شما $code", 'otp', ['CODE' => $code]);
-        } else {
-            sendMail($to, 'کد تأیید دکوتاک', "کد تأیید شما: $code\nاین کد ۵ دقیقه اعتبار دارد.");
-        }
-        J(200, ['ok' => true, 'token' => $exp . '.' . sign("$to:$code:$exp")]);
+    // ===== مدیریت رمز و مشخصات کاربران =====
+    if ($action === 'pw_change') {
+        $u = requireStaff();
+        $old = is_string($b['old'] ?? '') ? (string)($b['old'] ?? '') : '';
+        $pass = is_string($b['pass'] ?? '') ? (string)($b['pass'] ?? '') : '';
+        if (limited('pwc:' . $u['u'], 10)) J(429, ['ok' => false, 'error' => 'rate']);
+        if (strlen($pass) < 8 || strlen($pass) > 200) J(200, ['ok' => false, 'error' => 'weak']);
+        if (!password_verify($old, (string)($u['h'] ?? ''))) J(200, ['ok' => false, 'error' => 'bad_old']);
+        $me = $u['u'];
+        usersUpdate(function (&$users) use ($me, $pass) {
+            $users[$me]['h'] = password_hash($pass, PASSWORD_DEFAULT);
+        });
+        sessDrop($me, curHash());
+        J(200, ['ok' => true]);
     }
 
-    if ($action === 'otp_verify') {
-        if (!env('OTP_SECRET')) J(200, ['ok' => false]);
-        $to = (string)($b['to'] ?? $b['phone'] ?? '');
-        // حداکثر ۱۰ حدس در ساعت برای هر شماره/ایمیل (جلوگیری از حدس زدن کد)
-        if (limited('verify:' . $to, 10)) J(429, ['ok' => false, 'error' => 'rate']);
-        $parts = explode('.', (string)($b['token'] ?? ''), 2);
-        $exp = $parts[0] ?? '';
-        $sig = $parts[1] ?? '';
-        $code = (string)($b['code'] ?? '');
-        $good = ctype_digit($exp) && (float)$exp > microtime(true) * 1000
-            && $sig !== '' && hash_equals(sign("$to:$code:$exp"), $sig);
-        J(200, ['ok' => (bool)$good]);
+    if ($action === 'pw_set_staff') {
+        $u = requireStaff(['admin']);
+        $t = strtolower(S($b['u'] ?? '', 60));
+        $pass = is_string($b['pass'] ?? '') ? (string)($b['pass'] ?? '') : '';
+        if (strlen($pass) < 8 || strlen($pass) > 200) J(200, ['ok' => false, 'error' => 'weak']);
+        $users = loadUsers();
+        if (!isset($users[$t]) || !in_array($users[$t]['r'], ['sales', 'prod'], true)) J(200, ['ok' => false, 'error' => 'not_allowed']);
+        usersUpdate(function (&$users) use ($t, $pass) {
+            $users[$t]['h'] = password_hash($pass, PASSWORD_DEFAULT);
+        });
+        sessDrop($t);
+        J(200, ['ok' => true]);
     }
 
-    J(400, ['ok' => false]);
+    if ($action === 'user_contact') {
+        $u = requireStaff(['admin']);
+        $t = strtolower(S($b['u'] ?? '', 60));
+        $ph = digits(S($b['ph'] ?? '', 20));
+        $em = S($b['em'] ?? '', 120);
+        if (($ph !== '' && !okPhone($ph)) || ($em !== '' && !okMail($em)) || ($ph === '' && $em === '')) J(200, ['ok' => false, 'error' => 'bad_input']);
+        $res = usersUpdate(function (&$users) use ($t, $ph, $em) {
+            if (!isset($users[$t])) return false;
+            $users[$t]['ph'] = $ph;
+            $users[$t]['em'] = $em;
+            return true;
+        });
+        J(200, ['ok' => (bool)$res]);
+    }
+
+    J(400, ['ok' => false, 'error' => 'bad_action']);
 
 } catch (NotifyError $e) {
-    $known = ['sms_not_configured', 'email_not_configured', 'otp_not_configured', 'line_required'];
-    if (in_array($e->errCode, $known, true)) J(200, ['ok' => false, 'error' => $e->errCode]);
+    $known = ['sms_not_configured', 'email_not_configured', 'otp_not_configured', 'line_required', 'storage', 'not_initialized'];
+    if (in_array($e->errCode, $known, true)) J(200, ['ok' => false, 'error' => $e->errCode, 'detail' => env('DEBUG') ? $e->detail : '']);
     J(502, ['ok' => false, 'error' => 'provider_failed', 'detail' => env('DEBUG') ? $e->detail : '']);
 } catch (Throwable $e) {
-    J(500, ['ok' => false, 'error' => 'server_error']);
+    J(500, ['ok' => false, 'error' => 'server_error', 'detail' => env('DEBUG') ? $e->getMessage() : '']);
+}
+
+// نمایه و سفارش‌های یک مشتری برای صفحه‌ی «حساب کاربری»
+function custProfileOut($ph) {
+    $db = dbLoad();
+    $p = (isset($db['CL'][$ph]) && is_array($db['CL'][$ph])) ? $db['CL'][$ph] : [];
+    $orders = [];
+    foreach ((isset($db['OR']) && is_array($db['OR']) ? $db['OR'] : []) as $o) {
+        if (is_array($o) && (string)($o['ph'] ?? '') === $ph) {
+            $orders[] = ['id' => $o['id'], 'it' => (string)($o['it'] ?? ''), 'st' => (int)($o['st'] ?? 0), 'tot' => (int)($o['tot'] ?? 0)];
+        }
+    }
+    return [
+        'profile' => [
+            'ph' => $ph,
+            'name' => (string)($p['name'] ?? ''),
+            'em' => (string)($p['em'] ?? ''),
+            'ad' => (string)($p['ad'] ?? ''),
+            'pts' => (int)($p['pts'] ?? 0),
+            'life' => (int)($p['life'] ?? 0),
+            'hist' => (isset($p['hist']) && is_array($p['hist'])) ? array_values($p['hist']) : [],
+            'since' => (string)($p['since'] ?? ''),
+        ],
+        'orders' => $orders,
+    ];
 }
