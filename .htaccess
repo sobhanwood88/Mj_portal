@@ -1,5 +1,4 @@
 # دکوتاک — تنظیمات هاست cPanel/LiteSpeed
-# این فایل را با نام  .htaccess  در public_html بگذارید (در File Manager: Settings ← Show Hidden Files)
 Options -Indexes
 DirectoryIndex index.html
 
@@ -11,7 +10,10 @@ RewriteEngine On
 #RewriteCond %{HTTP:X-Forwarded-Proto} !https
 #RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-# درگاه پیامک/ایمیل
+# پوشه‌ی داده‌ی سرور هرگز از بیرون باز نشود
+RewriteRule ^decotak-data(/|$) - [F,L]
+
+# درگاه سرور (ذخیره‌ی اطلاعات، ورود مدیران، پیامک/ایمیل)
 RewriteRule ^api/notify/?$ notify.php [L,QSA]
 
 # هر آدرس دیگری که فایل واقعی نیست (مثل /dashboard/factory) به سایت برود
@@ -21,7 +23,7 @@ RewriteRule ^ index.html [L]
 </IfModule>
 
 # فایل‌های حساس را نبندید به روی مرورگر
-<FilesMatch "^(config\.php|config\.sample\.php|decotak-config\.php|\.env|\.gitignore)$">
+<FilesMatch "^(config\.php|config[._]sample\.php|decotak-config\.php|\.env|\.gitignore|data\.php|data\.json|db\.json|users\.json|sessions\.json|lock\.dat)$">
 <IfModule mod_authz_core.c>
 Require all denied
 </IfModule>
@@ -40,6 +42,7 @@ ExpiresActive On
 ExpiresByType text/html "access plus 0 seconds"
 ExpiresByType image/png "access plus 30 days"
 ExpiresByType image/jpeg "access plus 30 days"
+ExpiresByType image/webp "access plus 30 days"
 </IfModule>
 
 # هدرهای امنیتی ساده
