@@ -1,0 +1,228 @@
+{
+  "products": [
+    {
+      "id": 1,
+      "name": "تخت دونفره آوین",
+      "category": "bed2",
+      "categoryName": "تخت دونفره",
+      "age": "adult",
+      "image": "/images/cat-bed2.jpg"
+    },
+    {
+      "id": 2,
+      "name": "میز آرایش لونا",
+      "category": "vanity",
+      "categoryName": "میز آرایش",
+      "age": "adult",
+      "image": "/images/cat-vanity.jpg"
+    },
+    {
+      "id": 3,
+      "name": "تشک طبی سرنیتی",
+      "category": "mattress",
+      "categoryName": "تشک",
+      "age": "adult",
+      "image": "/images/cat-mattress.jpg"
+    },
+    {
+      "id": 4,
+      "name": "میز تحریر نوا",
+      "category": "desk",
+      "categoryName": "میز تحریر",
+      "age": "teen",
+      "image": "/images/cat-desk.jpg"
+    },
+    {
+      "id": 5,
+      "name": "تخت یک‌نفره مهتا",
+      "category": "bed1",
+      "categoryName": "تخت یک‌نفره",
+      "age": "teen",
+      "image": "/images/cat-bed1.jpg"
+    },
+    {
+      "id": 6,
+      "name": "میز آرایش آیلین",
+      "category": "vanity",
+      "categoryName": "میز آرایش",
+      "age": "adult",
+      "image": "/images/cat-vanity.jpg"
+    },
+    {
+      "id": 7,
+      "name": "پاتختی لیو",
+      "category": "nightstand",
+      "categoryName": "پاتختی",
+      "age": "adult",
+      "image": "/images/cat-nightstand.jpg"
+    },
+    {
+      "id": 8,
+      "name": "پاتختی آرین",
+      "category": "nightstand",
+      "categoryName": "پاتختی",
+      "age": "adult",
+      "image": "/images/cat-nightstand.jpg"
+    },
+    {
+      "id": 9,
+      "name": "روتختی ست ساتن",
+      "category": "bedding",
+      "categoryName": "روتختی و ملافه",
+      "age": "adult",
+      "image": "/images/cat-bedding.jpg"
+    },
+    {
+      "id": 10,
+      "name": "روتختی کتان مهتا",
+      "category": "bedding",
+      "categoryName": "روتختی و ملافه",
+      "age": "teen",
+      "image": "/images/cat-bedding.jpg"
+    },
+    {
+      "id": 11,
+      "name": "کمد سه‌درب پارسا",
+      "category": "wardrobe",
+      "categoryName": "کمد و دراور",
+      "age": "adult",
+      "image": "/images/cat-wardrobe.jpg"
+    },
+    {
+      "id": 12,
+      "name": "چراغ خواب آوا",
+      "category": "accessory",
+      "categoryName": "لوازم جانبی",
+      "age": "adult",
+      "image": "/images/cat-accessory.jpg"
+    },
+    {
+      "id": 13,
+      "name": "تخت طبقه‌ای نیلو",
+      "category": "bed1",
+      "categoryName": "تخت یک‌نفره",
+      "age": "teen",
+      "image": "/images/cat-bed1.jpg"
+    },
+    {
+      "id": 14,
+      "name": "میز مطالعه پویا",
+      "category": "desk",
+      "categoryName": "میز تحریر",
+      "age": "teen",
+      "image": "/images/cat-desk.jpg"
+    },
+    {
+      "id": 15,
+      "name": "تخت دونفره ارکیده",
+      "category": "bed2",
+      "categoryName": "تخت دونفره",
+      "age": "adult",
+      "image": "/images/cat-bed2.jpg"
+    },
+    {
+      "id": 16,
+      "name": "تخت یک‌نفره سپهر",
+      "category": "bed1",
+      "categoryName": "تخت یک‌نفره",
+      "age": "adult",
+      "image": "/images/cat-bed1.jpg"
+    },
+    {
+      "id": 17,
+      "name": "تخت دونفره آرتا",
+      "category": "bed2",
+      "categoryName": "تخت دونفره",
+      "age": "adult",
+      "image": "/images/cat-bed2.jpg"
+    },
+    {
+      "id": 18,
+      "name": "تشک یک‌نفره آسا",
+      "category": "mattress",
+      "categoryName": "تشک",
+      "age": "teen",
+      "image": "/images/cat-mattress.jpg"
+    },
+    {
+      "id": 19,
+      "name": "دراور شش‌کشو دنا",
+      "category": "wardrobe",
+      "categoryName": "کمد و دراور",
+      "age": "adult",
+      "image": "/images/cat-wardrobe.jpg"
+    },
+    {
+      "id": 20,
+      "name": "دراور چهارکشو آریا",
+      "category": "wardrobe",
+      "categoryName": "کمد و دراور",
+      "age": "teen",
+      "image": "/images/cat-wardrobe.jpg"
+    },
+    {
+      "id": 21,
+      "name": "میز آرایش ملیکا",
+      "category": "vanity",
+      "categoryName": "میز آرایش",
+      "age": "teen",
+      "image": "/images/cat-vanity.jpg"
+    },
+    {
+      "id": 22,
+      "name": "پاتختی نیکا",
+      "category": "nightstand",
+      "categoryName": "پاتختی",
+      "age": "teen",
+      "image": "/images/cat-nightstand.jpg"
+    },
+    {
+      "id": 23,
+      "name": "چراغ مطالعه نیلوفر",
+      "category": "accessory",
+      "categoryName": "لوازم جانبی",
+      "age": "teen",
+      "image": "/images/cat-accessory.jpg"
+    },
+    {
+      "id": 24,
+      "name": "روتختی ست مروارید",
+      "category": "bedding",
+      "categoryName": "روتختی و ملافه",
+      "age": "adult",
+      "image": "/images/cat-bedding.jpg"
+    }
+  ],
+  "bundles": [
+    {
+      "id": 1,
+      "name": "سرویس کامل آوین",
+      "age": "adult",
+      "image": "/images/cat-bed2.jpg"
+    },
+    {
+      "id": 2,
+      "name": "سرویس کامل ارکیده",
+      "age": "adult",
+      "image": "/images/cat-bed2.jpg"
+    },
+    {
+      "id": 3,
+      "name": "سرویس اقتصادی آرتا",
+      "age": "adult",
+      "image": "/images/cat-bed2.jpg"
+    },
+    {
+      "id": 4,
+      "name": "سرویس نوجوان مهتا",
+      "age": "teen",
+      "image": "/images/cat-bed2.jpg"
+    },
+    {
+      "id": 5,
+      "name": "سرویس نوجوان نیلو",
+      "age": "teen",
+      "image": "/images/cat-bed2.jpg"
+    }
+  ]
+}

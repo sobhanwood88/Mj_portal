@@ -1,29 +1,39 @@
 # دکوتاک — تنظیمات هاست cPanel/LiteSpeed
+# این فایل را با نام  .htaccess  در public_html بگذارید (در File Manager: Settings ← Show Hidden Files)
 Options -Indexes
 DirectoryIndex index.html
+AddDefaultCharset UTF-8
+ErrorDocument 404 /404.html
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
-# --- بعد از فعال‌شدن SSL (Security ← SSL/TLS Status)، علامت # را از سه خط زیر بردارید ---
+# --- بعد از فعال‌شدن SSL (Security ← SSL/TLS Status)، علامت # را از خط‌های زیر بردارید ---
+# (آدرس‌های http و www به نسخه‌ی اصلی https://decotak.com هدایت می‌شوند؛ برای سئو لازم است)
 #RewriteCond %{HTTPS} !=on
 #RewriteCond %{HTTP:X-Forwarded-Proto} !https
-#RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+#RewriteRule ^ https://decotak.com%{REQUEST_URI} [L,R=301]
+#RewriteCond %{HTTP_HOST} ^www\.decotak\.com$ [NC]
+#RewriteRule ^ https://decotak.com%{REQUEST_URI} [L,R=301]
 
-# پوشه‌ی داده‌ی سرور هرگز از بیرون باز نشود
-RewriteRule ^decotak-data(/|$) - [F,L]
-
-# درگاه سرور (ذخیره‌ی اطلاعات، ورود مدیران، پیامک/ایمیل)
+# درگاه پیامک/ایمیل
 RewriteRule ^api/notify/?$ notify.php [L,QSA]
 
-# هر آدرس دیگری که فایل واقعی نیست (مثل /dashboard/factory) به سایت برود
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^ index.html [L]
+# سایت‌مپ، فید و مجله (سمت‌سرور، قابل‌خواندن برای گوگل)
+RewriteRule ^sitemap\.xml$ sitemap.php [L]
+RewriteRule ^rss\.xml$ blog.php?feed=1 [L]
+RewriteRule ^blog(/.*)?$ blog.php [L]
+
+# صفحه‌های سایت (اپ تک‌صفحه‌ای) — هر مسیر معتبر به index.html می‌رود
+RewriteRule ^journal/?$ /blog [R=301,L]
+RewriteRule ^(shop|studio|about|contact|faq|ship|terms|privacy|track|club|account|cart|checkout)/?$ index.html [L]
+RewriteRule ^(product|bundle)/[0-9]+/?$ index.html [L]
+RewriteRule ^dashboard(/.*)?$ index.html [L]
+# هر آدرس نامعتبر دیگر، صفحه‌ی ۴۰۴ واقعی می‌دهد (برای گوگل مهم است)
 </IfModule>
 
 # فایل‌های حساس را نبندید به روی مرورگر
-<FilesMatch "^(config\.php|config[._]sample\.php|decotak-config\.php|\.env|\.gitignore|data\.php|data\.json|db\.json|users\.json|sessions\.json|lock\.dat)$">
+<FilesMatch "^(config\.php|config\.sample\.php|decotak-config\.php|seo-lib\.php|README-SEO\.md|\.env|\.gitignore)$">
 <IfModule mod_authz_core.c>
 Require all denied
 </IfModule>
@@ -33,16 +43,30 @@ Deny from all
 </IfModule>
 </FilesMatch>
 
+# درگاه پیامک نباید در گوگل بیاید
+<IfModule mod_headers.c>
+<Files "notify.php">
+Header set X-Robots-Tag "noindex, nofollow"
+</Files>
+</IfModule>
+
 # فشرده‌سازی و کش
 <IfModule mod_deflate.c>
-AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json
+AddOutputFilterByType DEFLATE text/html text/css text/xml application/xml application/rss+xml application/javascript application/json application/manifest+json image/svg+xml
 </IfModule>
 <IfModule mod_expires.c>
 ExpiresActive On
 ExpiresByType text/html "access plus 0 seconds"
+ExpiresByType application/json "access plus 0 seconds"
 ExpiresByType image/png "access plus 30 days"
 ExpiresByType image/jpeg "access plus 30 days"
 ExpiresByType image/webp "access plus 30 days"
+ExpiresByType image/x-icon "access plus 30 days"
+ExpiresByType image/vnd.microsoft.icon "access plus 30 days"
+ExpiresByType application/manifest+json "access plus 7 days"
+</IfModule>
+<IfModule mod_mime.c>
+AddType application/manifest+json .webmanifest
 </IfModule>
 
 # هدرهای امنیتی ساده

@@ -1,0 +1,12 @@
+# دکوتاک — راهنمای ربات‌های موتور جستجو
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /cart
+Disallow: /checkout
+Disallow: /track
+Disallow: /account
+Disallow: /notify.php
+
+Sitemap: https://decotak.com/sitemap.xml
