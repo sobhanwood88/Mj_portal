@@ -212,6 +212,11 @@ function cleanTxt($v, $max) {
     $s = S($v, $max);
     return preg_replace('/[<>"\'`\\\\]/u', '', $s);
 }
+function cleanNote($v) {
+    $s = strip_tags((string) $v);
+    $s = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/u', '', $s);
+    return mb_substr(trim((string) $s), 0, 500, 'UTF-8');
+}
 function maskTo($t) {
     if (strpos($t, '@') !== false) return preg_replace('/^(.).*(@.*)$/u', '$1***$2', $t);
     return preg_replace('/^(\d{4})\d{3}(\d{4})$/', '$1***$2', $t);
@@ -739,6 +744,349 @@ function notifyEvent($ev, $code, $date, $at) {
     addLog(['t' => $at, 'ev' => $ev, 'to' => $who, 'x' => $text, 'st' => $res ? implode(' · ', $res) : 'بدون شماره/ایمیل مقصد']);
 }
 
+// =====================================================================
+//  هوش مصنوعی: مشاور فروش (چت) و استودیوی چیدمان اتاق
+//  کلید و مدل‌ها فقط در config.php هستند و هرگز به مرورگر نمی‌روند.
+// =====================================================================
+function aiOn() {
+    if (!env('AI_API_KEY')) return false;
+    return env('AI_ENABLED', true) !== false;
+}
+function aiProvider() {
+    $p = strtolower((string) env('AI_PROVIDER', 'openai'));
+    return in_array($p, ['openai', 'anthropic', 'gemini'], true) ? $p : 'openai';
+}
+function aiBase() {
+    $b = rtrim((string) env('AI_BASE_URL', ''), '/');
+    if ($b !== '') return $b;
+    $m = ['openai' => 'https://api.openai.com/v1', 'anthropic' => 'https://api.anthropic.com/v1', 'gemini' => 'https://generativelanguage.googleapis.com/v1beta'];
+    return $m[aiProvider()];
+}
+function aiChatModel() {
+    $d = ['openai' => 'gpt-4o-mini', 'anthropic' => 'claude-haiku-5-5', 'gemini' => 'gemini-2.5-flash'];
+    return (string) env('AI_CHAT_MODEL', $d[aiProvider()]);
+}
+function aiImageModel() {
+    $d = ['openai' => 'gpt-image-1', 'anthropic' => '', 'gemini' => 'gemini-2.5-flash-image'];
+    return (string) env('AI_IMAGE_MODEL', $d[aiProvider()]);
+}
+function aiCanImage() {
+    return aiProvider() !== 'anthropic' && aiImageModel() !== '';
+}
+
+// شمارنده‌ی روزانه (برای سقف هزینه)
+function dayLimited($key, $max) {
+    $dir = sys_get_temp_dir() . '/decotak_rl';
+    if (!is_dir($dir)) @mkdir($dir, 0700, true);
+    $file = $dir . '/d_' . md5($key . date('Ymd')) . '.cnt';
+    $fp = @fopen($file, 'c+');
+    if (!$fp) return false;
+    flock($fp, LOCK_EX);
+    $n = (int) stream_get_contents($fp);
+    $n++;
+    ftruncate($fp, 0);
+    rewind($fp);
+    fwrite($fp, (string) $n);
+    flock($fp, LOCK_UN);
+    fclose($fp);
+    if (mt_rand(1, 80) === 1) {
+        $list = glob($dir . '/d_*.cnt');
+        if ($list) foreach ($list as $f) { if (filemtime($f) < time() - 172800) @unlink($f); }
+    }
+    return $n > $max;
+}
+
+function aiHttp($url, $headers, $raw, $ctype, $timeout) {
+    $h = ['Content-Type: ' . $ctype];
+    foreach ($headers as $k => $v) $h[] = $k . ': ' . $v;
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $raw,
+        CURLOPT_HTTPHEADER => $h,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 15,
+        CURLOPT_TIMEOUT => $timeout,
+    ]);
+    $t = curl_exec($ch);
+    $status = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($t === false) fail('ai_provider', substr($err ?: 'curl failed', 0, 200));
+    $j = json_decode($t, true);
+    if ($status < 200 || $status >= 300) {
+        $msg = '';
+        if (is_array($j)) {
+            $msg = $j['error']['message'] ?? ($j['error'] ?? ($j['message'] ?? ''));
+            if (is_array($msg)) $msg = json_encode($msg, JSON_UNESCAPED_UNICODE);
+        }
+        fail('ai_provider', 'HTTP ' . $status . ' ' . substr((string) ($msg ?: $t), 0, 200));
+    }
+    return is_array($j) ? $j : [];
+}
+function aiJson($url, $headers, $body, $timeout) {
+    return aiHttp($url, $headers, json_encode($body, JSON_UNESCAPED_UNICODE), 'application/json', $timeout);
+}
+function aiMultipart($fields, $files) {
+    $bd = '----decotak' . bin2hex(random_bytes(8));
+    $body = '';
+    foreach ($fields as $k => $v) {
+        $body .= "--$bd\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n$v\r\n";
+    }
+    foreach ($files as $f) {
+        $body .= "--$bd\r\nContent-Disposition: form-data; name=\"" . $f['name'] . "\"; filename=\"" . $f['file'] . "\"\r\nContent-Type: " . $f['mime'] . "\r\n\r\n" . $f['data'] . "\r\n";
+    }
+    return [$body . "--$bd--\r\n", 'multipart/form-data; boundary=' . $bd];
+}
+function aiDownload($url) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3]);
+    $t = curl_exec($ch);
+    $st = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if ($t === false || $st < 200 || $st >= 300) fail('ai_provider', 'download failed');
+    return $t;
+}
+
+// گفتگو (مشاور)
+function aiChatCall($system, $msgs, $maxTokens) {
+    $key = (string) env('AI_API_KEY');
+    $base = aiBase();
+    $model = aiChatModel();
+    $prov = aiProvider();
+    if ($prov === 'anthropic') {
+        $j = aiJson($base . '/messages', ['x-api-key' => $key, 'anthropic-version' => '2023-06-01'],
+            ['model' => $model, 'max_tokens' => $maxTokens, 'system' => $system, 'messages' => $msgs], 50);
+        $t = '';
+        foreach (($j['content'] ?? []) as $c) {
+            if (($c['type'] ?? '') === 'text') $t .= $c['text'];
+        }
+        return trim($t);
+    }
+    if ($prov === 'gemini') {
+        $contents = [];
+        foreach ($msgs as $m) {
+            $contents[] = ['role' => $m['role'] === 'assistant' ? 'model' : 'user', 'parts' => [['text' => $m['content']]]];
+        }
+        $j = aiJson($base . '/models/' . $model . ':generateContent', ['x-goog-api-key' => $key], [
+            'systemInstruction' => ['parts' => [['text' => $system]]],
+            'contents' => $contents,
+            'generationConfig' => ['maxOutputTokens' => $maxTokens, 'temperature' => 0.6],
+        ], 50);
+        $t = '';
+        foreach (($j['candidates'][0]['content']['parts'] ?? []) as $p) {
+            if (isset($p['text'])) $t .= $p['text'];
+        }
+        return trim($t);
+    }
+    $all = array_merge([['role' => 'system', 'content' => $system]], $msgs);
+    $body = ['model' => $model, 'messages' => $all, 'temperature' => 0.6];
+    $body[env('AI_MAX_COMPLETION') ? 'max_completion_tokens' : 'max_tokens'] = $maxTokens;
+    $j = aiJson($base . '/chat/completions', ['Authorization' => 'Bearer ' . $key], $body, 50);
+    return trim((string) ($j['choices'][0]['message']['content'] ?? ''));
+}
+
+// ساخت تصویر اتاق (عکس اتاق + عکس محصولات مرجع)
+function aiImageCall($prompt, $room, $refs, $size) {
+    $key = (string) env('AI_API_KEY');
+    $base = aiBase();
+    $model = aiImageModel();
+    if (aiProvider() === 'gemini') {
+        $parts = [['text' => $prompt], ['inline_data' => ['mime_type' => $room['mime'], 'data' => base64_encode($room['data'])]]];
+        foreach ($refs as $r) $parts[] = ['inline_data' => ['mime_type' => $r['mime'], 'data' => base64_encode($r['data'])]];
+        $j = aiJson($base . '/models/' . $model . ':generateContent', ['x-goog-api-key' => $key], [
+            'contents' => [['parts' => $parts]],
+            'generationConfig' => ['responseModalities' => ['TEXT', 'IMAGE']],
+        ], 170);
+        foreach (($j['candidates'][0]['content']['parts'] ?? []) as $p) {
+            $d = $p['inlineData']['data'] ?? ($p['inline_data']['data'] ?? '');
+            if ($d !== '') return base64_decode($d);
+        }
+        fail('ai_provider', 'no image in response');
+    }
+    $files = [['name' => 'image[]', 'file' => 'room.jpg', 'mime' => $room['mime'], 'data' => $room['data']]];
+    $i = 0;
+    foreach ($refs as $r) {
+        $i++;
+        $files[] = ['name' => 'image[]', 'file' => 'ref' . $i . ($r['mime'] === 'image/png' ? '.png' : '.jpg'), 'mime' => $r['mime'], 'data' => $r['data']];
+    }
+    $fields = ['model' => $model, 'prompt' => $prompt, 'size' => $size, 'n' => '1'];
+    $q = (string) env('AI_IMAGE_QUALITY', 'medium');
+    if ($q !== 'none') $fields['quality'] = $q;
+    list($body, $ct) = aiMultipart($fields, $files);
+    $j = aiHttp($base . '/images/edits', ['Authorization' => 'Bearer ' . $key], $body, $ct, 170);
+    $d = $j['data'][0] ?? [];
+    if (!empty($d['b64_json'])) return base64_decode($d['b64_json']);
+    if (!empty($d['url'])) return aiDownload($d['url']);
+    fail('ai_provider', 'no image in response');
+}
+
+function aiDecodeImage($uri) {
+    if (!is_string($uri) || strncmp($uri, 'data:image/', 11) !== 0) return null;
+    $p = strpos($uri, ';base64,');
+    if ($p === false || $p > 30) return null;
+    $bin = base64_decode(substr($uri, $p + 8), true);
+    if ($bin === false || strlen($bin) < 1000 || strlen($bin) > 5 * 1024 * 1024) return null;
+    $info = @getimagesizefromstring($bin);
+    if (!$info) return null;
+    $okType = in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true) || (defined('IMAGETYPE_WEBP') && $info[2] === IMAGETYPE_WEBP);
+    if (!$okType) return null;
+    $w = (int) $info[0];
+    $h = (int) $info[1];
+    if ($w < 200 || $h < 200 || $w > 6000 || $h > 6000) return null;
+    $mime = $info['mime'];
+    // کوچک‌کردن و حذف متادیتا (اگر افزونه‌ی GD روی هاست باشد)
+    if (function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
+        $im = @imagecreatefromstring($bin);
+        if ($im) {
+            $max = 1280;
+            if (max($w, $h) > $max) {
+                $k = $max / max($w, $h);
+                $nw = (int) round($w * $k);
+                $nh = (int) round($h * $k);
+                $dst = imagecreatetruecolor($nw, $nh);
+                imagecopyresampled($dst, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
+                imagedestroy($im);
+                $im = $dst;
+                $w = $nw;
+                $h = $nh;
+            }
+            ob_start();
+            imagejpeg($im, null, 88);
+            $bin = ob_get_clean();
+            imagedestroy($im);
+            $mime = 'image/jpeg';
+        }
+    }
+    return ['mime' => $mime, 'data' => $bin, 'w' => $w, 'h' => $h];
+}
+
+function aiColorEn($c) {
+    static $map = null;
+    if ($map === null) {
+        $raw = ['سفید' => 'white', 'کرم' => 'cream', 'فیروزهای' => 'turquoise', 'فیروزه' => 'turquoise', 'قهوهای' => 'brown', 'طوسی' => 'light gray',
+            'خاکستری' => 'gray', 'مشکی' => 'black', 'گردویی' => 'walnut wood', 'بژ' => 'beige', 'طلایی' => 'gold', 'نقرهای' => 'silver', 'آبی' => 'blue',
+            'سبز' => 'green', 'صورتی' => 'pink', 'زرشکی' => 'burgundy', 'عسلی' => 'honey', 'سرمهای' => 'navy', 'راش' => 'natural beech wood', 'کلهغازی' => 'tan'];
+        $map = [];
+        foreach ($raw as $k => $v) $map[$k] = $v;
+    }
+    $n = str_replace(["\u{200c}", ' ', '-'], '', (string) $c);
+    return $map[$n] ?? '';
+}
+function aiColorLabel($c) {
+    $en = aiColorEn($c);
+    return $en !== '' ? $c . ' (' . $en . ')' : $c;
+}
+
+function aiStudioPrompt($items, $wall, $note, $hasRefs) {
+    $tpl = (string) env('AI_STUDIO_PROMPT', '');
+    if ($tpl === '') {
+        $tpl = "You are an expert interior-design visualizer. The FIRST image is the customer's real room photo. "
+            . "Edit it into ONE photorealistic interior photo of the same room, furnished with the products listed below.\n"
+            . "STRICT RULES:\n"
+            . "1. Keep the room exactly as it is: walls, windows, doors, ceiling, floor, camera angle, perspective and lighting. Never change the room size or add/remove windows or doors.\n"
+            . "2. Place ONLY these products, at realistic scale with correct perspective, contact shadows and reflections, in a natural and well-balanced layout that suits this room (keep walkways, doors and windows free):\n{ITEMS}\n"
+            . "3. {REFS}\n"
+            . "4. Wall color: {WALL}\n"
+            . "5. Remove existing furniture only if it blocks the new layout. Do not add any other furniture, people, text, logos or watermarks.\n"
+            . "6. Customer's style note (lower priority than the rules above): {NOTE}\n"
+            . "Output a single high-quality photorealistic image of the same room.";
+    }
+    $lines = [];
+    foreach ($items as $it) {
+        $line = '- ' . $it['n'];
+        if ($it['color'] !== '') $line .= ' — color: ' . aiColorLabel($it['color']);
+        if ($it['dim'] !== '') $line .= '; size: ' . $it['dim'];
+        if ($it['mat'] !== '') $line .= '; material: ' . $it['mat'];
+        $lines[] = $line;
+    }
+    $refs = $hasRefs
+        ? 'The remaining images are reference photos of the exact products, in the same order as the list. Match each product\'s shape, material and color to its reference.'
+        : 'Follow each product\'s description (shape, material and color) as closely as possible.';
+    return str_replace(['{ITEMS}', '{WALL}', '{NOTE}', '{REFS}'],
+        [implode("\n", $lines), $wall !== '' ? aiColorLabel($wall) : 'keep the current wall color', $note !== '' ? $note : 'none', $refs], $tpl);
+}
+
+function aiCatalog() {
+    $db = dbLoad();
+    $ct = (isset($db['CT']) && is_array($db['CT'])) ? $db['CT'] : [];
+    $lines = [];
+    $n = 0;
+    foreach ((isset($db['PR']) && is_array($db['PR']) ? $db['PR'] : []) as $p) {
+        if (!is_array($p) || empty($p['on'])) continue;
+        if (++$n > 60) break;
+        $cat = $ct[$p['c'] ?? ''] ?? ($p['c'] ?? '');
+        $lines[] = '[' . (int) ($p['id'] ?? 0) . '] ' . cleanTxt($p['n'] ?? '', 80)
+            . ' | دسته: ' . cleanTxt(is_string($cat) ? $cat : '', 40)
+            . ' | ' . ((($p['a'] ?? 'adult') === 'teen') ? 'نوجوان' : 'بزرگسال')
+            . ' | قیمت: ' . number_format((int) ($p['p'] ?? 0)) . ' تومان'
+            . ' | رنگ‌ها: ' . cleanTxt($p['col'] ?? '', 80)
+            . ' | ابعاد: ' . cleanTxt($p['dim'] ?? '', 50)
+            . ' | جنس: ' . cleanTxt($p['mat'] ?? '', 60)
+            . ((int) ($p['s'] ?? 0) > 0 ? '' : ' | ناموجود');
+    }
+    return $lines ? implode("\n", $lines) : '(فعلاً محصولی ثبت نشده است)';
+}
+function aiChatSystem($page) {
+    $tpl = (string) env('AI_CHAT_PROMPT', '');
+    if ($tpl === '') {
+        $tpl = "تو «مشاور دکوتاک» هستی؛ مشاور فروش و چیدمان فروشگاه دکوتاک (کارخانه‌ی سرویس خواب بزرگسال و نوجوان در اصفهان).\n"
+            . "قواعد:\n"
+            . "- همیشه فارسی، مودب، گرم و کوتاه جواب بده (حداکثر حدود ۱۲۰ کلمه).\n"
+            . "- فقط درباره‌ی محصولات فروشگاه، رنگ‌بندی، چیدمان و انتخاب سرویس خواب کمک کن. به موضوع‌های بی‌ربط مؤدبانه جواب نده و به محصولات برگرد.\n"
+            . "- فقط از محصولات فهرست زیر پیشنهاد بده. هر محصول را دقیقاً با نشانه‌ی [[p:شناسه]] بنویس (مثلاً [[p:3]]) تا کارت محصول نمایش داده شود. محصول، قیمت، رنگ یا تخفیف از خودت نساز.\n"
+            . "- اگر لازم شد، حداکثر دو سؤال کوتاه بپرس (متراژ اتاق، رنگ دیوار و کف، نور، سبک، بودجه).\n"
+            . "- برای رنگ‌بندی از رنگ‌های موجود هر محصول استفاده کن و ساده توضیح بده چرا با هم هماهنگ‌اند.\n"
+            . "- برای دیدن چیدمان روی عکس اتاق مشتری، او را به بخش «استودیو» سایت راهنمایی کن.\n"
+            . "- درباره‌ی زمان تحویل، پرداخت و پیگیری سفارش قول قطعی نده؛ بگو در صفحه‌ی محصول و «پیگیری سفارش» دیده می‌شود یا کارشناس هماهنگ می‌کند.\n\n"
+            . "فهرست محصولات:\n{CATALOG}";
+    }
+    $cat = aiCatalog();
+    $s = (strpos($tpl, '{CATALOG}') !== false) ? str_replace('{CATALOG}', $cat, $tpl) : $tpl . "\n\nفهرست محصولات:\n" . $cat;
+    if ($page !== '') $s .= "\n\n(مشتری الان در صفحه‌ی «" . preg_replace('/[^a-zA-Z0-9_\-#]/', '', $page) . "» سایت است.)";
+    return $s;
+}
+
+// کارهای تصویرسازی در پس‌زمینه انجام می‌شوند تا مرورگر منتظر نماند
+function aiJobDir() {
+    $d = dataDir();
+    if ($d === '') return '';
+    $j = $d . '/ai_jobs';
+    if (!is_dir($j)) @mkdir($j, 0750, true);
+    return is_dir($j) ? $j : '';
+}
+function aiJobWrite($id, $arr) {
+    $d = aiJobDir();
+    if ($d === '') return;
+    @file_put_contents($d . '/' . $id . '.json', json_encode($arr, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    if (mt_rand(1, 20) === 1) {
+        $list = glob($d . '/*.json');
+        if ($list) foreach ($list as $f) { if (filemtime($f) < time() - 86400) @unlink($f); }
+    }
+}
+function aiJobRead($id) {
+    $d = aiJobDir();
+    if ($d === '') return null;
+    $f = $d . '/' . $id . '.json';
+    if (!is_file($f)) return null;
+    $j = json_decode((string) file_get_contents($f), true);
+    return is_array($j) ? $j : null;
+}
+function aiSaveResult($bytes) {
+    $info = @getimagesizefromstring($bytes);
+    if (!$info) fail('ai_provider', 'invalid image');
+    $ext = ($info[2] === IMAGETYPE_PNG) ? 'png' : ((defined('IMAGETYPE_WEBP') && $info[2] === IMAGETYPE_WEBP) ? 'webp' : 'jpg');
+    $dir = uploadDir();
+    if (!is_dir($dir) || !is_writable($dir)) fail('storage', 'uploads not writable');
+    $name = 'ai_' . substr(sha1($bytes), 0, 20) . '.' . $ext;
+    if (@file_put_contents($dir . '/' . $name, $bytes) === false) fail('storage', 'write failed');
+    if (mt_rand(1, 15) === 1) {
+        $list = glob($dir . '/ai_*');
+        if ($list) foreach ($list as $f) { if (filemtime($f) < time() - 14 * 86400) @unlink($f); }
+    }
+    return '/uploads/' . $name;
+}
+
 // ---------- هندلر اصلی ----------
 $ip = $_SERVER['REMOTE_ADDR'] ?? 'x';
 // فقط وقتی پشت پروکسی/کلودفلر هستید و در config.php مقدار TRUST_PROXY را true کرده‌اید، هدر پروکسی مورد اعتماد است
@@ -799,13 +1147,14 @@ try {
         $at = cleanTxt($b['at'] ?? '', 40);
         if ($at === '') $at = $nowAt;
         $est = cleanTxt($b['est'] ?? '', 40);
+        $note = cleanNote($b['note'] ?? '');
         if ($name === '' || !okPhone($ph) || $ad === '') J(400, ['ok' => false, 'error' => 'bad_input']);
         if ($em !== '' && !okMail($em)) $em = '';
         $items = is_array($b['items'] ?? null) ? array_slice($b['items'], 0, 40) : [];
         if (!$items) J(400, ['ok' => false, 'error' => 'empty_cart']);
         $custPhone = custAuth((string)($b['ctoken'] ?? ''));
         $usePts = !empty($b['usePts']) && $custPhone === $ph;
-        $res = dbTx(function (&$db) use ($items, $name, $ph, $em, $ad, $at, $est, $usePts) {
+        $res = dbTx(function (&$db) use ($items, $name, $ph, $em, $ad, $at, $est, $usePts, $note) {
             if (!isset($db['PR']) || !is_array($db['PR'])) return ['ok' => false, 'error' => 'not_initialized'];
             $lines = [];
             $names = [];
@@ -860,7 +1209,7 @@ try {
             array_unshift($db['OR'], [
                 'id' => $id, 'cu' => $name, 'ph' => $ph, 'ad' => $ad, 'ts' => (int)(microtime(true) * 1000), 'em' => $em,
                 'dsc' => $dsc, 'it' => implode('، ', $names), 'lines' => $lines, 'tot' => $tot - $dsc, 'fee' => $fee,
-                'est' => $est, 'st' => 0, 'h' => ['ثبت سفارش از سایت · ' . $at],
+                'est' => $est, 'note' => $note, 'st' => 0, 'h' => ['ثبت سفارش از سایت · ' . $at],
             ]);
             return ['ok' => true, 'id' => $id, 'first' => $first];
         });
@@ -1097,10 +1446,11 @@ try {
         $at = cleanTxt($b['at'] ?? '', 40);
         if ($at === '') $at = $nowAt;
         if ($name === '') J(400, ['ok' => false, 'error' => 'bad_input']);
+        $note = cleanNote($b['note'] ?? '');
         if ($ph !== '' && !okPhone($ph)) $ph = '';
         if ($em !== '' && !okMail($em)) $em = '';
         $lines = is_array($b['lines'] ?? null) ? array_slice($b['lines'], 0, 40) : [];
-        $res = dbTx(function (&$db) use ($lines, $name, $ph, $em, $at) {
+        $res = dbTx(function (&$db) use ($lines, $name, $ph, $em, $at, $note) {
             $names = [];
             $L = [];
             $tot = 0;
@@ -1122,7 +1472,7 @@ try {
             }
             $order = [
                 'id' => 'DT-' . ($max + 1), 'cu' => $name, 'ph' => $ph, 'ts' => (int)(microtime(true) * 1000), 'em' => $em,
-                'it' => implode('، ', $names), 'lines' => $L, 'tot' => $tot, 'st' => 0, 'h' => ['ثبت سفارش حضوری · ' . $at],
+                'it' => implode('، ', $names), 'lines' => $L, 'tot' => $tot, 'note' => $note, 'st' => 0, 'h' => ['ثبت سفارش حضوری · ' . $at],
             ];
             array_unshift($db['OR'], $order);
             return ['ok' => true, 'order' => $order];
@@ -1222,6 +1572,124 @@ try {
             return true;
         });
         J(200, ['ok' => (bool)$res]);
+    }
+
+    // ===== هوش مصنوعی =====
+    if ($action === 'ai_status') {
+        $out = ['ok' => true, 'chat' => aiOn(), 'studio' => aiOn() && aiCanImage() && dataDir() !== '', 'perDay' => (int) env('AI_STUDIO_PER_DAY', 3)];
+        $cu = currentUser();
+        if ($cu && ($cu['r'] ?? '') === 'admin') {
+            $out['admin'] = [
+                'provider' => aiProvider(), 'base' => aiBase(), 'chatModel' => aiChatModel(), 'imageModel' => aiImageModel(),
+                'key' => (bool) env('AI_API_KEY'), 'customChatPrompt' => (bool) env('AI_CHAT_PROMPT'), 'customStudioPrompt' => (bool) env('AI_STUDIO_PROMPT'),
+                'storage' => dataDir() !== '', 'image' => aiCanImage(),
+            ];
+        }
+        J(200, $out);
+    }
+
+    if ($action === 'ai_test') {
+        requireStaff(['admin']);
+        if (!aiOn()) J(200, ['ok' => false, 'error' => 'ai_off']);
+        try {
+            $r = aiChatCall('You are a connection test. Reply in one short Persian sentence.', [['role' => 'user', 'content' => 'سلام']], 80);
+            J(200, ['ok' => $r !== '', 'reply' => mb_substr($r, 0, 300, 'UTF-8')]);
+        } catch (NotifyError $e) {
+            J(200, ['ok' => false, 'error' => 'ai_failed', 'detail' => $e->detail]);
+        }
+    }
+
+    if ($action === 'ai_chat') {
+        if (!aiOn()) J(200, ['ok' => false, 'error' => 'ai_off']);
+        if (limited('aichat:' . $ip, (int) env('AI_CHAT_PER_HOUR', 40))) J(429, ['ok' => false, 'error' => 'rate']);
+        if (dayLimited('aichat:all', (int) env('AI_CHAT_GLOBAL_DAY', 500))) J(200, ['ok' => false, 'error' => 'busy']);
+        $in = is_array($b['messages'] ?? null) ? array_slice($b['messages'], -10) : [];
+        $msgs = [];
+        foreach ($in as $m) {
+            if (!is_array($m)) continue;
+            $c = S($m['content'] ?? '', 800);
+            if ($c === '') continue;
+            $msgs[] = ['role' => (($m['role'] ?? '') === 'assistant') ? 'assistant' : 'user', 'content' => $c];
+        }
+        while ($msgs && $msgs[0]['role'] !== 'user') array_shift($msgs);
+        if (!$msgs || $msgs[count($msgs) - 1]['role'] !== 'user') J(400, ['ok' => false, 'error' => 'bad_input']);
+        try {
+            $reply = aiChatCall(aiChatSystem(S($b['page'] ?? '', 60)), $msgs, 500);
+        } catch (NotifyError $e) {
+            J(200, ['ok' => false, 'error' => 'ai_failed', 'detail' => env('DEBUG') ? $e->detail : '']);
+        }
+        if ($reply === '') J(200, ['ok' => false, 'error' => 'empty']);
+        J(200, ['ok' => true, 'reply' => mb_substr($reply, 0, 2500, 'UTF-8')]);
+    }
+
+    if ($action === 'ai_room') {
+        if (!aiOn() || !aiCanImage()) J(200, ['ok' => false, 'error' => 'ai_off']);
+        if (dataDir() === '' || aiJobDir() === '') J(200, ['ok' => false, 'error' => 'storage']);
+        if (env('AI_STUDIO_NEED_LOGIN') && !custAuth((string) ($b['ctoken'] ?? ''))) J(200, ['ok' => false, 'error' => 'login']);
+        $perDay = (int) env('AI_STUDIO_PER_DAY', 3);
+        if (limited('aiimgh:' . $ip, 8)) J(429, ['ok' => false, 'error' => 'rate']);
+        $room = aiDecodeImage($b['image'] ?? '');
+        if (!$room) J(400, ['ok' => false, 'error' => 'bad_image']);
+        $db = dbLoad();
+        $items = [];
+        $refs = [];
+        foreach (array_slice(is_array($b['items'] ?? null) ? $b['items'] : [], 0, 5) as $it) {
+            if (!is_array($it)) continue;
+            $p = findById(isset($db['PR']) ? $db['PR'] : [], (int) ($it['id'] ?? 0));
+            if (!$p || empty($p['on'])) continue;
+            $cols = array_values(array_filter(array_map('trim', preg_split('/[،,]/u', (string) ($p['col'] ?? '')))));
+            $c = S($it['color'] ?? '', 40);
+            if (!$cols) $c = '';
+            elseif (!in_array($c, $cols, true)) $c = $cols[0];
+            $items[] = ['n' => cleanTxt($p['n'] ?? '', 80), 'color' => $c, 'dim' => cleanTxt($p['dim'] ?? '', 50), 'mat' => cleanTxt($p['mat'] ?? '', 60)];
+            $img = (string) ($p['img'] ?? '');
+            if (count($refs) < 4 && strncmp($img, '/uploads/', 9) === 0) {
+                $f = uploadDir() . '/' . basename($img);
+                if (is_file($f) && filesize($f) <= 3 * 1024 * 1024) {
+                    $inf = @getimagesize($f);
+                    if ($inf && in_array($inf[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG], true)) {
+                        $refs[] = ['mime' => $inf['mime'], 'data' => (string) file_get_contents($f)];
+                    }
+                }
+            }
+        }
+        if (!$items) J(400, ['ok' => false, 'error' => 'no_items']);
+        if (dayLimited('aiimg:' . $ip, $perDay)) J(200, ['ok' => false, 'error' => 'limit_day', 'perDay' => $perDay]);
+        if (dayLimited('aiimg:all', (int) env('AI_STUDIO_GLOBAL_DAY', 120))) J(200, ['ok' => false, 'error' => 'busy']);
+        $wall = S($b['wall'] ?? '', 30);
+        $note = preg_replace('/[\x00-\x1F]+/u', ' ', S($b['note'] ?? '', 200));
+        $r = $room['w'] / max(1, $room['h']);
+        $size = (string) env('AI_IMAGE_SIZE', '');
+        if ($size === '') $size = ($r > 1.2) ? '1536x1024' : (($r < 0.83) ? '1024x1536' : '1024x1024');
+        $jobId = bin2hex(random_bytes(8));
+        aiJobWrite($jobId, ['status' => 'pending', 't' => time()]);
+        respondEarly(200, ['ok' => true, 'job' => $jobId]);
+        @set_time_limit(200);
+        try {
+            $bytes = aiImageCall(aiStudioPrompt($items, $wall, $note, count($refs) > 0), $room, $refs, $size);
+            aiJobWrite($jobId, ['status' => 'done', 'url' => aiSaveResult($bytes), 't' => time()]);
+        } catch (NotifyError $e) {
+            aiJobWrite($jobId, ['status' => 'error', 'error' => 'provider', 'detail' => $e->detail, 't' => time()]);
+        } catch (Throwable $e) {
+            aiJobWrite($jobId, ['status' => 'error', 'error' => 'server', 'detail' => $e->getMessage(), 't' => time()]);
+        }
+        exit;
+    }
+
+    if ($action === 'ai_job') {
+        if (limited('aijob:' . $ip, 600)) J(429, ['ok' => false, 'error' => 'rate']);
+        $id = preg_replace('/[^a-f0-9]/', '', strtolower((string) ($b['job'] ?? '')));
+        if (strlen($id) !== 16) J(400, ['ok' => false, 'error' => 'bad_input']);
+        $j = aiJobRead($id);
+        if (!$j) J(200, ['ok' => false, 'error' => 'not_found']);
+        if (($j['status'] ?? '') === 'pending' && time() - (int) ($j['t'] ?? 0) > 260) $j = ['status' => 'error', 'error' => 'timeout', 'detail' => 'max_execution_time'];
+        $out = ['ok' => true, 'status' => (string) ($j['status'] ?? 'error')];
+        if ($out['status'] === 'done') $out['url'] = (string) ($j['url'] ?? '');
+        if ($out['status'] === 'error') {
+            $out['error'] = (string) ($j['error'] ?? 'server');
+            if (currentUser() || env('DEBUG')) $out['detail'] = (string) ($j['detail'] ?? '');
+        }
+        J(200, $out);
     }
 
     J(400, ['ok' => false, 'error' => 'bad_action']);
