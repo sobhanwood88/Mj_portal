@@ -78,6 +78,12 @@ function env($key, $default = '') {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+// بازگشت مشتری از درگاه پرداخت (GET)
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['pay_cb'])) {
+    if ($CFG) payCallback();
+    header('Location: /', true, 302);
+    exit;
+}
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') J(405, ['ok' => false]);
 if (!$CFG) J(200, ['ok' => false, 'error' => 'config_missing']);
 
@@ -1093,6 +1099,125 @@ $ip = $_SERVER['REMOTE_ADDR'] ?? 'x';
 if (env('TRUST_PROXY') && !empty($_SERVER['HTTP_X_FORWARDED_FOR'])) {
     $ip = trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
 }
+
+// =====================================================================
+//  درگاه پرداخت — اطلاعات درگاه را در config.php پر کنید (خالی = غیرفعال)
+//  الگوی آماده: زرین‌پال (API نسخه ۴). اگر درگاه دیگری دارید فقط دو تابع
+//  payRequest و payVerify را عوض کنید؛ بقیه‌ی سیستم همان می‌ماند.
+// =====================================================================
+function payOn() { return env('PAY_MERCHANT_ID', '') !== '' && function_exists('curl_init'); }
+function payMinPct() { $m = (int) env('PAY_MIN_PCT', 10); return max(1, min(100, $m)); }
+function payBase() { return env('PAY_SANDBOX', false) ? 'https://sandbox.zarinpal.com/pg' : 'https://payment.zarinpal.com/pg'; }
+function payMult() { return max(1, (int) env('PAY_AMOUNT_MULT', 10)); } // تومان ← ریال
+function payLabel($k) { return $k === 'now' ? 'پرداخت اولیه' : ($k === 'i1' ? 'قسط اول' : 'قسط دوم'); }
+function payPlan($due, $pct) {
+    $now = (int) round($due * $pct / 100);
+    $rest = max(0, $due - $now);
+    $parts = [['k' => 'now', 'a' => $now, 'st' => 0]];
+    if ($rest > 0) {
+        $i1 = (int) floor($rest / 2);
+        $parts[] = ['k' => 'i1', 'a' => $i1, 'st' => 0];
+        $parts[] = ['k' => 'i2', 'a' => $rest - $i1, 'st' => 0];
+    }
+    return ['mode' => 'gateway', 'pct' => $pct, 'due' => $due, 'parts' => $parts];
+}
+function payPublic($o) {
+    $p = (isset($o['pay']) && is_array($o['pay'])) ? $o['pay'] : null;
+    if (!$p) return null;
+    if (($p['mode'] ?? '') !== 'gateway') return ['mode' => 'invoice'];
+    $parts = [];
+    foreach ((isset($p['parts']) && is_array($p['parts']) ? $p['parts'] : []) as $pt) {
+        $parts[] = ['k' => (string)($pt['k'] ?? ''), 'a' => (int)($pt['a'] ?? 0), 'st' => empty($pt['st']) ? 0 : 1];
+    }
+    return ['mode' => 'gateway', 'pct' => (int)($p['pct'] ?? 0), 'due' => (int)($p['due'] ?? 0), 'parts' => $parts];
+}
+function siteOrigin() {
+    $cfg = rtrim((string) env('SITE_URL', ''), '/');
+    if ($cfg !== '') return $cfg;
+    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    $host = preg_replace('/[^A-Za-z0-9.\-:]/', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
+    return ($https ? 'https://' : 'http://') . $host;
+}
+function payPost($url, $payload) {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Accept: application/json'],
+        CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+    ]);
+    $out = curl_exec($ch);
+    curl_close($ch);
+    $j = is_string($out) ? json_decode($out, true) : null;
+    return is_array($j) ? $j : null;
+}
+// درخواست پرداخت به درگاه ← آدرس انتقال مشتری
+function payRequest($amountToman, $desc, $callback, $mobile, $email) {
+    $meta = ['mobile' => $mobile];
+    if ($email !== '') $meta['email'] = $email;
+    $r = payPost(payBase() . '/v4/payment/request.json', [
+        'merchant_id' => env('PAY_MERCHANT_ID'), 'amount' => $amountToman * payMult(),
+        'callback_url' => $callback, 'description' => $desc, 'metadata' => $meta,
+    ]);
+    $code = $r['data']['code'] ?? null;
+    $auth = (string) ($r['data']['authority'] ?? '');
+    if ($code === 100 && $auth !== '') return ['ok' => true, 'auth' => $auth, 'url' => payBase() . '/StartPay/' . $auth];
+    $ec = (is_array($r['errors'] ?? null) && isset($r['errors']['code'])) ? (string) $r['errors']['code'] : '';
+    return ['ok' => false, 'detail' => $r ? ('code ' . $ec) : 'no_response'];
+}
+// تأیید پرداخت پس از بازگشت مشتری
+function payVerify($auth, $amountToman) {
+    $r = payPost(payBase() . '/v4/payment/verify.json', [
+        'merchant_id' => env('PAY_MERCHANT_ID'), 'amount' => $amountToman * payMult(), 'authority' => $auth,
+    ]);
+    $code = $r['data']['code'] ?? null;
+    if ($code === 100 || $code === 101) return ['ok' => true, 'ref' => (string) ($r['data']['ref_id'] ?? '')];
+    return ['ok' => false];
+}
+function payFindOrder($db, $id) {
+    foreach ((isset($db['OR']) && is_array($db['OR']) ? $db['OR'] : []) as $k => $o) {
+        if (is_array($o) && $id !== '' && strtolower((string)($o['id'] ?? '')) === strtolower($id)) return [$k, $o];
+    }
+    return [null, null];
+}
+function payCallback() {
+    $id = cleanTxt($_GET['o'] ?? '', 30);
+    $p = (int) ($_GET['p'] ?? 0);
+    $auth = preg_replace('/[^A-Za-z0-9]/', '', (string) ($_GET['Authority'] ?? ''));
+    $ok = (($_GET['Status'] ?? '') === 'OK');
+    $base = siteOrigin() . '/';
+    $fail = $base . '#payfail-' . rawurlencode($id);
+    $good = $base . '#paid-' . rawurlencode($id);
+    $dest = $fail;
+    if ($id !== '' && $auth !== '' && !limited('payc:' . ($_SERVER['REMOTE_ADDR'] ?? 'x'), 60)) {
+        list($k, $o) = payFindOrder(dbLoad(), $id);
+        $pt = ($o && isset($o['pay']['parts'][$p]) && is_array($o['pay']['parts'][$p])) ? $o['pay']['parts'][$p] : null;
+        if ($pt && !empty($pt['st'])) {
+            $dest = $good; // قبلاً تأیید شده
+        } elseif ($pt && $ok && (string) ($pt['auth'] ?? '') === $auth) {
+            $v = payVerify($auth, (int) $pt['a']);
+            if (!empty($v['ok'])) {
+                $oid = (string) $o['id'];
+                dbTx(function (&$db) use ($oid, $p, $v) {
+                    list($k2, $o2) = payFindOrder($db, $oid);
+                    if ($k2 === null || !isset($db['OR'][$k2]['pay']['parts'][$p])) return false;
+                    $part = &$db['OR'][$k2]['pay']['parts'][$p];
+                    if (!empty($part['st'])) return true;
+                    $part['st'] = 1;
+                    $part['ref'] = $v['ref'];
+                    $part['at'] = date('Y-m-d H:i');
+                    $line = 'پرداخت آنلاین ' . number_format((int) $part['a']) . ' تومان (' . payLabel((string) $part['k']) . ') · ' . date('Y-m-d H:i');
+                    if (!isset($db['OR'][$k2]['h']) || !is_array($db['OR'][$k2]['h'])) $db['OR'][$k2]['h'] = [];
+                    $db['OR'][$k2]['h'][] = $line;
+                    return true;
+                });
+                $dest = $good;
+            }
+        }
+    }
+    header('Location: ' . $dest, true, 302);
+    exit;
+}
+
 $action = is_string($b['action'] ?? '') ? ($b['action'] ?? '') : '';
 $nowAt = date('Y-m-d H:i');
 
@@ -1115,6 +1240,7 @@ try {
             'T' => tPublic($db['T'] ?? []),
             'POSTS' => $posts,
             'hasPosts' => isset($db['POSTS']),
+            'PAY' => ['on' => payOn(), 'min' => payMinPct()],
         ]);
     }
 
@@ -1131,7 +1257,7 @@ try {
                     if (strpos($x, 'رد کنترل') !== false || strncmp($x, 'یادداشت', 14) === 0) continue;
                     $h[] = $x;
                 }
-                J(200, ['ok' => true, 'order' => ['id' => $o['id'], 'est' => (string)($o['est'] ?? ''), 'st' => (int)($o['st'] ?? 0), 'h' => $h]]);
+                J(200, ['ok' => true, 'order' => ['id' => $o['id'], 'est' => (string)($o['est'] ?? ''), 'st' => (int)($o['st'] ?? 0), 'h' => $h, 'pay' => payPublic($o)]]);
             }
         }
         J(200, ['ok' => true, 'order' => null]);
@@ -1148,13 +1274,17 @@ try {
         if ($at === '') $at = $nowAt;
         $est = cleanTxt($b['est'] ?? '', 40);
         $note = cleanNote($b['note'] ?? '');
+        $payIn = is_array($b['pay'] ?? null) ? $b['pay'] : [];
+        $payMode = (($payIn['mode'] ?? '') === 'gateway' && payOn()) ? 'gateway' : 'invoice';
+        $payOff = (($payIn['mode'] ?? '') === 'gateway' && !payOn());
+        $payPct = (int) ($payIn['pct'] ?? 100);
         if ($name === '' || !okPhone($ph) || $ad === '') J(400, ['ok' => false, 'error' => 'bad_input']);
         if ($em !== '' && !okMail($em)) $em = '';
         $items = is_array($b['items'] ?? null) ? array_slice($b['items'], 0, 40) : [];
         if (!$items) J(400, ['ok' => false, 'error' => 'empty_cart']);
         $custPhone = custAuth((string)($b['ctoken'] ?? ''));
         $usePts = !empty($b['usePts']) && $custPhone === $ph;
-        $res = dbTx(function (&$db) use ($items, $name, $ph, $em, $ad, $at, $est, $usePts, $note) {
+        $res = dbTx(function (&$db) use ($items, $name, $ph, $em, $ad, $at, $est, $usePts, $note, $payMode, $payPct) {
             if (!isset($db['PR']) || !is_array($db['PR'])) return ['ok' => false, 'error' => 'not_initialized'];
             $lines = [];
             $names = [];
@@ -1206,18 +1336,54 @@ try {
                 if ((string)($o['ph'] ?? '') === $ph) $first = false;
             }
             $id = 'DT-' . ($max + 1);
+            $pay = ['mode' => 'invoice'];
+            if ($payMode === 'gateway') {
+                $due = max(0, ($tot - $dsc) + $fee);
+                if ($due > 0) $pay = payPlan($due, max(payMinPct(), min(100, $payPct)));
+            }
             array_unshift($db['OR'], [
                 'id' => $id, 'cu' => $name, 'ph' => $ph, 'ad' => $ad, 'ts' => (int)(microtime(true) * 1000), 'em' => $em,
                 'dsc' => $dsc, 'it' => implode('، ', $names), 'lines' => $lines, 'tot' => $tot - $dsc, 'fee' => $fee,
                 'est' => $est, 'note' => $note, 'st' => 0, 'h' => ['ثبت سفارش از سایت · ' . $at],
+                'pay' => $pay,
             ]);
-            return ['ok' => true, 'id' => $id, 'first' => $first];
+            return ['ok' => true, 'id' => $id, 'first' => $first, 'pay' => $pay['mode']];
         });
         if (empty($res['ok'])) J(200, $res);
-        respondEarly(200, ['ok' => true, 'id' => $res['id']]);
+        respondEarly(200, ['ok' => true, 'id' => $res['id'], 'pay' => ($payOff ? 'off' : $res['pay'])]);
         notifyEvent('order_new', $res['id'], '', $at);
         if (!empty($res['first'])) notifyEvent('signup', $res['id'], '', $at);
         exit;
+    }
+
+    // ===== شروع پرداخت آنلاین یک مرحله از سفارش (پرداخت اولیه یا قسط) =====
+    if ($action === 'pay_start') {
+        if (limited('pay:' . $ip, 20)) J(429, ['ok' => false, 'error' => 'rate']);
+        if (!payOn()) J(200, ['ok' => false, 'error' => 'pay_off']);
+        $id = cleanTxt($b['id'] ?? '', 30);
+        $ph = digits(S($b['phone'] ?? '', 20));
+        list($k, $o) = payFindOrder(dbLoad(), $id);
+        if (!$o || (string)($o['ph'] ?? '') !== $ph) J(200, ['ok' => false, 'error' => 'not_found']);
+        $pay = (isset($o['pay']) && is_array($o['pay'])) ? $o['pay'] : [];
+        if (($pay['mode'] ?? '') !== 'gateway' || empty($pay['parts'])) J(200, ['ok' => false, 'error' => 'no_pay']);
+        $idx = -1;
+        foreach ($pay['parts'] as $i => $pt) { if (empty($pt['st'])) { $idx = (int) $i; break; } }
+        if ($idx < 0) J(200, ['ok' => false, 'error' => 'paid']);
+        $amount = (int) $pay['parts'][$idx]['a'];
+        if ($amount <= 0) J(200, ['ok' => false, 'error' => 'no_pay']);
+        $cb = siteOrigin() . '/api/notify?pay_cb=1&o=' . rawurlencode((string) $o['id']) . '&p=' . $idx;
+        $desc = 'دکوتاک - سفارش ' . $o['id'] . ' - ' . payLabel((string) $pay['parts'][$idx]['k']);
+        $r = payRequest($amount, $desc, $cb, $ph, (string) ($o['em'] ?? ''));
+        if (empty($r['ok'])) J(200, ['ok' => false, 'error' => 'gateway', 'detail' => (string) ($r['detail'] ?? '')]);
+        $oid = (string) $o['id'];
+        $auth = $r['auth'];
+        dbTx(function (&$db) use ($oid, $idx, $auth) {
+            list($k2, $o2) = payFindOrder($db, $oid);
+            if ($k2 === null || !isset($db['OR'][$k2]['pay']['parts'][$idx])) return false;
+            $db['OR'][$k2]['pay']['parts'][$idx]['auth'] = $auth;
+            return true;
+        });
+        J(200, ['ok' => true, 'url' => $r['url']]);
     }
 
     // ===== ورود مشتری با کد پیامکی =====
