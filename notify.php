@@ -667,7 +667,7 @@ function requireStaff($roles = null) {
 // هر نقش اجازه‌ی تغییر کدام بخش‌ها را دارد
 function roleKeys($r) {
     if ($r === 'admin') return ['PR', 'BU', 'CT', 'T', 'POSTS', 'OR', 'IV', 'CL'];
-    if ($r === 'sales') return ['PR', 'OR', 'CL'];
+    if ($r === 'sales') return ['PR', 'BU', 'OR', 'CL'];
     if ($r === 'prod') return ['PR', 'OR', 'IV'];
     return [];
 }
