@@ -1,25 +1,49 @@
 # دکوتاک — تنظیمات هاست cPanel/LiteSpeed
+# این فایل را با نام  .htaccess  در public_html بگذارید (در File Manager: Settings ← Show Hidden Files)
 Options -Indexes
 DirectoryIndex index.html
+ErrorDocument 404 /404.html
 
 <IfModule mod_rewrite.c>
 RewriteEngine On
 
-# --- بعد از فعال‌شدن SSL (Security ← SSL/TLS Status)، علامت # را از سه خط زیر بردارید ---
-#RewriteCond %{HTTPS} !=on
-#RewriteCond %{HTTP:X-Forwarded-Proto} !https
-#RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+# اجباری کردن https (فقط وقتی SSL روی هاست فعال است کار می‌کند)
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !https
+RewriteRule ^ https://decotak.com%{REQUEST_URI} [L,R=301]
+
+# آدرس اصلی سایت بدون www است: www ← decotak.com
+RewriteCond %{HTTP_HOST} ^www\.decotak\.com$ [NC]
+RewriteRule ^ https://decotak.com%{REQUEST_URI} [L,R=301]
 
 # پوشه‌ی داده‌ی سرور هرگز از بیرون باز نشود
 RewriteRule ^decotak-data(/|$) - [F,L]
 
-# درگاه سرور (ذخیره‌ی اطلاعات، ورود مدیران، پیامک/ایمیل)
+# آدرس تکراری: /index.html و /index.php ← /
+RewriteCond %{THE_REQUEST} \s/index\.(html|php)[\s?]
+RewriteRule ^index\.(html|php)$ / [R=301,L]
+
+# درگاه سرور (ذخیره‌ی اطلاعات، ورود مدیران، پیامک/ایمیل، پرداخت)
 RewriteRule ^api/notify/?$ notify.php [L,QSA]
 
-# هر آدرس دیگری که فایل واقعی نیست (مثل /dashboard/factory) به سایت برود
-RewriteCond %{REQUEST_FILENAME} !-f
-RewriteCond %{REQUEST_FILENAME} !-d
-RewriteRule ^ index.html [L]
+# نقشه‌ی سایت (از روی اطلاعات زنده‌ی سایت ساخته می‌شود)
+RewriteRule ^sitemap\.xml$ seo.php?sitemap=1 [L,QSA]
+
+# صفحه‌های قابل‌ایندکس: با متن کامل از سمت سرور (seo.php)
+RewriteRule ^$ seo.php [L]
+RewriteRule ^(shop(/adult|/teen)?|about|contact|faq|terms|privacy|shipping|club|studio|journal)/?$ seo.php [L]
+RewriteRule ^(category|product|bundle|journal)/.+$ seo.php [L]
+
+# صفحه‌های خصوصی/کاربری: برنامه‌ی سایت، با noindex در هدر
+RewriteRule ^(cart|checkout|account|track|done|paid|payfail|dashboard)(/.*)?$ index.html [L,E=DT_NOINDEX:1]
+
+# هر آدرس دیگری که فایل واقعی نیست، ۴۰۴ می‌شود (صفحه‌ی 404.html).
+# (قانون قبلی «هر آدرس ناشناس ← index.html» حذف شد، چون هر آدرس الکی را با کد ۲۰۰ نشان می‌داد.)
+</IfModule>
+
+<IfModule mod_headers.c>
+Header set X-Robots-Tag "noindex, follow" env=DT_NOINDEX
+Header set X-Robots-Tag "noindex, follow" env=REDIRECT_DT_NOINDEX
 </IfModule>
 
 # فایل‌های حساس را نبندید به روی مرورگر
@@ -35,7 +59,7 @@ Deny from all
 
 # فشرده‌سازی و کش
 <IfModule mod_deflate.c>
-AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json
+AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json application/xml image/svg+xml
 </IfModule>
 <IfModule mod_expires.c>
 ExpiresActive On
@@ -43,11 +67,15 @@ ExpiresByType text/html "access plus 0 seconds"
 ExpiresByType image/png "access plus 30 days"
 ExpiresByType image/jpeg "access plus 30 days"
 ExpiresByType image/webp "access plus 30 days"
+ExpiresByType image/svg+xml "access plus 30 days"
 </IfModule>
 
 # هدرهای امنیتی ساده
 <IfModule mod_headers.c>
 Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>Type-Options "nosniff"
 Header always set X-Frame-Options "SAMEORIGIN"
 Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
