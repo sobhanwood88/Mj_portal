@@ -1,12 +1,7 @@
-# دکوتاک — راهنمای ربات‌های موتور جستجو
 User-agent: *
 Allow: /
-Disallow: /api/
 Disallow: /dashboard
-Disallow: /cart
-Disallow: /checkout
-Disallow: /track
-Disallow: /account
-Disallow: /notify.php
+Disallow: /api/
 
+# آدرس سایت‌مپ: اگر آدرس سایت شما decotak.com نیست، این خط را اصلاح کنید
 Sitemap: https://decotak.com/sitemap.xml

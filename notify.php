@@ -77,6 +77,8 @@ function env($key, $default = '') {
     return (isset($CFG[$key]) && $CFG[$key] !== '') ? $CFG[$key] : $default;
 }
 
+// seo.php از همین فایل فقط توابع و تنظیمات را می‌خواهد (رندر سمت سرور برای سئو)
+if (defined('DT_SEO')) { return; }
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
 // بازگشت مشتری از درگاه پرداخت (GET)
 if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['pay_cb'])) {
