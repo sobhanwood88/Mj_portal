@@ -1237,7 +1237,7 @@ try {
             'ok' => true,
             'user' => $user,
             'PR' => $pr,
-            'BU' => (isset($db['BU']) && is_array($db['BU'])) ? array_values($db['BU']) : [],
+            'BU' => (isset($db['BU']) && is_array($db['BU'])) ? array_values(array_filter($db['BU'], function ($x) { return is_array($x) && !(isset($x['on']) && (string) $x['on'] === '0'); })) : [],
             'CT' => jo($db['CT'] ?? []),
             'T' => tPublic($db['T'] ?? []),
             'POSTS' => $posts,
@@ -1305,7 +1305,7 @@ try {
                     $lines[] = ['id' => $id, 'q' => $q];
                 } else {
                     $bu = findById(isset($db['BU']) ? $db['BU'] : [], $id);
-                    if (!$bu) return ['ok' => false, 'error' => 'bad_item'];
+                    if (!$bu || (isset($bu['on']) && (string) $bu['on'] === '0')) return ['ok' => false, 'error' => 'bad_item'];
                     $tot += (int)round((float)($bu['price'] ?? 0)) * $q;
                     $names[] = ($bu['n'] ?? '') . ' ×' . $q;
                     foreach ((isset($bu['items']) && is_array($bu['items']) ? $bu['items'] : []) as $pid) $lines[] = ['id' => (int)$pid, 'q' => $q];
@@ -1333,7 +1333,7 @@ try {
             $max = 1040;
             $first = true;
             foreach ($db['OR'] as $o) {
-                $n = (int)preg_replace('/\D/', '', (string)($o['id'] ?? ''));
+                $n = preg_match('/^DT-(\d+)$/i', (string)($o['id'] ?? ''), $mq) ? (int)$mq[1] : 0;
                 if ($n > $max) $max = $n;
                 if ((string)($o['ph'] ?? '') === $ph) $first = false;
             }
@@ -1617,8 +1617,9 @@ try {
         $note = cleanNote($b['note'] ?? '');
         if ($ph !== '' && !okPhone($ph)) $ph = '';
         if ($em !== '' && !okMail($em)) $em = '';
+        $manualCode = preg_replace('/[^A-Za-z0-9_\/-]/', '', digits(S($b['code'] ?? '', 30)));
         $lines = is_array($b['lines'] ?? null) ? array_slice($b['lines'], 0, 40) : [];
-        $res = dbTx(function (&$db) use ($lines, $name, $ph, $em, $at, $note) {
+        $res = dbTx(function (&$db) use ($lines, $name, $ph, $em, $at, $note, $manualCode) {
             $names = [];
             $L = [];
             $tot = 0;
@@ -1635,11 +1636,18 @@ try {
             if (!isset($db['OR']) || !is_array($db['OR'])) $db['OR'] = [];
             $max = 1040;
             foreach ($db['OR'] as $o) {
-                $n = (int)preg_replace('/\D/', '', (string)($o['id'] ?? ''));
+                $n = preg_match('/^DT-(\d+)$/i', (string)($o['id'] ?? ''), $mq) ? (int)$mq[1] : 0;
                 if ($n > $max) $max = $n;
             }
+            $newId = 'DT-' . ($max + 1);
+            if ($manualCode !== '') {
+                foreach ($db['OR'] as $o) {
+                    if (is_array($o) && strtolower((string)($o['id'] ?? '')) === strtolower($manualCode)) return ['ok' => false, 'error' => 'dup_code'];
+                }
+                $newId = $manualCode;
+            }
             $order = [
-                'id' => 'DT-' . ($max + 1), 'cu' => $name, 'ph' => $ph, 'ts' => (int)(microtime(true) * 1000), 'em' => $em,
+                'id' => $newId, 'cu' => $name, 'ph' => $ph, 'ts' => (int)(microtime(true) * 1000), 'em' => $em,
                 'it' => implode('، ', $names), 'lines' => $L, 'tot' => $tot, 'note' => $note, 'st' => 0, 'h' => ['ثبت سفارش حضوری · ' . $at],
             ];
             array_unshift($db['OR'], $order);

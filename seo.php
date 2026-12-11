@@ -10,6 +10,7 @@
  * مسیرها در .htaccess به این فایل می‌رسند.
  */
 define('DT_SEO', 1);
+ob_start(); // هر فاصله/خط خالیِ اضافه در config.php یا فایل‌های دیگر قبل از خروجی گرفته و دور ریخته می‌شود
 require __DIR__ . '/notify.php';
 
 header('Content-Type: text/html; charset=utf-8');
@@ -59,9 +60,12 @@ function sstatic() {
 
 // ---------- متن‌های پیش‌فرض (همان که برنامه‌ی سایت وقتی چیزی ذخیره نشده نشان می‌دهد) ----------
 $DEF_T = [
-    'heroTitle' => 'اتاق خواب، با دقت ساخته می‌شود',
-    'heroSub' => 'طراحی و تولید تخت، میز آرایش و تشک در کارخانه‌ی خودمان، با کنترل کیفیت پیش از ارسال به سراسر ایران.',
-    'heroCta' => 'مشاهده محصولات',
+    'hTitle' => 'خانه، به سبک شما.',
+    'hSub' => 'طراحی آرام، کیفیت ماندگار و جزئیاتی از جنس شما؛ از کارخانه‌ی خودمان تا اتاق شما.',
+    'hCta' => 'کشف مجموعه‌ها',
+    'clTitle' => 'هر فضا، یک داستان تازه',
+    'adT' => 'مجموعه بزرگسال',
+    'tnT' => 'مجموعه نوجوان',
     'catTitle' => 'دسته‌بندی‌ها',
     'ageTitle' => 'اتاق خواب، برای هر سن',
     'featTitle' => 'محصولات منتخب',
@@ -72,9 +76,9 @@ $DEF_T = [
     'addr' => '',
 ];
 $DEF_BR = [
-    ['t' => 'شعبه اصلی', 'a' => 'اصفهان - شریف غربی', 'p' => ''],
-    ['t' => 'شعبه دوم', 'a' => 'اصفهان - شریف غربی', 'p' => ''],
-    ['t' => 'کارخانه', 'a' => 'اصفهان - خیابان امام رضا', 'p' => ''],
+    ['t' => 'شعبه اصلی', 'a' => 'اصفهان، بازار مبل رهنان، خیابان شریف شرقی، ما بین کوچه ۴۴ و ۴۲', 'p' => '09135507030'],
+    ['t' => 'شعبه دوم', 'a' => 'اصفهان، بازار مبل رهنان، خیابان شریف شرقی، جنب کوچه ۵۷', 'p' => '03133315551'],
+    ['t' => 'کارخانه', 'a' => 'اصفهان - رهنان', 'p' => ''],
 ];
 $FAQ = [
     ['ارسال به کجا انجام می‌شود؟', 'به سراسر ایران. هزینه ارسال پیش از ثبت نهایی سفارش نمایش داده می‌شود.'],
@@ -104,7 +108,7 @@ $AG = ['adult' => 'بزرگسال', 'teen' => 'نوجوان'];
 $db = dbLoad();
 if (!is_array($db) || !isset($db['PR']) || !is_array($db['PR'])) {
     // هنوز چیزی ذخیره نشده: برنامه‌ی سایت خودش با داده‌ی نمونه کار می‌کند
-    if (isset($_GET['sitemap'])) { header('Content-Type: application/xml; charset=utf-8'); echo '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' . sx(siteOrigin()) . '/</loc></url></urlset>'; exit; }
+    if (isset($_GET['sitemap'])) { while (ob_get_level() > 0) { ob_end_clean(); } header('Content-Type: application/xml; charset=utf-8'); echo '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>' . sx(siteOrigin()) . '/</loc></url></urlset>'; exit; }
     sstatic();
 }
 $T = $DEF_T;
@@ -126,9 +130,66 @@ function sfind($list, $key, $val) {
 }
 function sctname($c) { global $CT; return isset($CT[$c]) ? (string) $CT[$c] : (string) $c; }
 
+// ---------- تصویرهای مقاله (جای هر عکس: top / mid / end / pN) ----------
+function spimgs($p) {
+    $o = [];
+    foreach ((isset($p['imgs']) && is_array($p['imgs'])) ? $p['imgs'] : [] as $x) {
+        if (is_array($x) && !empty($x['u']) && simg($x['u']) !== '') $o[] = $x;
+    }
+    return $o;
+}
+function spcover($p) {
+    $im = spimgs($p);
+    foreach ($im as $x) { if (isset($x['pos']) && $x['pos'] === 'top') return $x['u']; }
+    return $im ? $im[0]['u'] : '';
+}
+function spbody($p) {
+    $ps = [];
+    foreach (preg_split('/\n{2,}/', (string) (isset($p['body']) ? $p['body'] : '')) as $t) { if (trim($t) !== '') $ps[] = $t; }
+    $n = count($ps);
+    $title = isset($p['title']) ? (string) $p['title'] : '';
+    $slots = [];
+    foreach (spimgs($p) as $x) {
+        $q = isset($x['pos']) ? (string) $x['pos'] : 'end';
+        if ($q === 'top') $s = 0;
+        elseif ($q === 'end' || $n === 0) $s = $n + 1;
+        elseif ($q === 'mid') $s = max(1, (int) ceil($n / 2));
+        elseif (preg_match('/^p(\d+)$/', $q, $m)) $s = min(max(1, (int) $m[1]), $n);
+        else $s = $n + 1;
+        $slots[$s][] = $x;
+    }
+    $fig = function ($x) use ($title) {
+        $alt = (isset($x['alt']) && trim((string) $x['alt']) !== '') ? $x['alt'] : $title;
+        return '<figure class="pf"><img src="' . sx(simg($x['u'])) . '" alt="' . sx($alt) . '" loading="lazy" decoding="async">' . (!empty($x['cap']) ? '<figcaption>' . sx($x['cap']) . '</figcaption>' : '') . '</figure>';
+    };
+    $out = '';
+    foreach (isset($slots[0]) ? $slots[0] : [] as $x) $out .= $fig($x);
+    foreach ($ps as $i => $t) {
+        $out .= '<p>' . nl2br(sx($t)) . '</p>';
+        foreach (isset($slots[$i + 1]) ? $slots[$i + 1] : [] as $x) $out .= $fig($x);
+    }
+    foreach (isset($slots[$n + 1]) ? $slots[$n + 1] : [] as $x) $out .= $fig($x);
+    return $out;
+}
+
+// ---------- مقاله‌های ثابت (قالب‌های art-* داخل index.html) ----------
+function sarts() {
+    static $c = null;
+    if ($c !== null) return $c;
+    $c = [];
+    $t = (string) @file_get_contents(__DIR__ . '/index.html');
+    if (preg_match_all('#<template id="art-[a-z]+" data-p="([^"]*)" data-t="([^"]*)" data-d="([^"]*)" data-i="([^"]*)" data-n="([^"]*)" data-h="[^"]*">(.*?)</template>#su', $t, $mm, PREG_SET_ORDER)) {
+        foreach ($mm as $m) {
+            $p = html_entity_decode($m[1], ENT_QUOTES, 'UTF-8');
+            $c[$p] = ['p' => $p, 't' => html_entity_decode($m[2], ENT_QUOTES, 'UTF-8'), 'd' => html_entity_decode($m[3], ENT_QUOTES, 'UTF-8'), 'i' => html_entity_decode($m[4], ENT_QUOTES, 'UTF-8'), 'n' => html_entity_decode($m[5], ENT_QUOTES, 'UTF-8'), 'b' => $m[6]];
+        }
+    }
+    return $c;
+}
+
 // ---------- نقشه‌ی سایت ----------
 if (isset($_GET['sitemap'])) {
-    $urls = [['/', 1.0], ['/shop', 0.9], ['/shop/adult', 0.8], ['/shop/teen', 0.8], ['/journal', 0.6]];
+    $urls = [['/', 1.0], ['/shop', 0.9], ['/shop/adult', 0.8], ['/shop/teen', 0.8], ['/journal', 0.6], ['/isfahan-bedroom', 0.9]];
     $seen = [];
     foreach ($PR as $p) { $c = (string) ($p['c'] ?? ''); if ($c !== '' && !isset($seen[$c])) { $seen[$c] = 1; $urls[] = ['/category/' . rawurlencode($c), 0.7]; } }
     $imgs = [];
@@ -139,9 +200,11 @@ if (isset($_GET['sitemap'])) {
         foreach (array_merge([isset($p['img']) ? $p['img'] : ''], (isset($p['gal']) && is_array($p['gal'])) ? $p['gal'] : []) as $g) { $a = sabs($g); if ($a !== '') $im[] = $a; }
         if ($im) $imgs[$u] = array_slice($im, 0, 8);
     }
+    foreach (sarts() as $a) { $urls[] = [$a['p'], 0.7]; }
     foreach ($BU as $b) { $urls[] = ['/bundle/' . (int) $b['id'], 0.7]; }
     foreach ($POSTS as $p) { if (!empty($p['slug'])) $urls[] = ['/journal/' . rawurlencode((string) $p['slug']), 0.6]; }
     foreach (['about', 'contact', 'faq', 'shipping', 'terms', 'privacy', 'club', 'studio'] as $pg) { $urls[] = ['/' . $pg, 0.5]; }
+    while (ob_get_level() > 0) { ob_end_clean(); }
     header('Content-Type: application/xml; charset=utf-8');
     echo '<?xml version="1.0" encoding="UTF-8"?>' . "\n" . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">' . "\n";
     foreach ($urls as $u) {
@@ -162,7 +225,7 @@ if ($norm === '/index.html' || $norm === '/index.php' || $norm === '/seo.php') s
 
 // ---------- ساخت اجزای صفحه ----------
 function snav() {
-    return '<nav aria-label="صفحه‌های اصلی"><a href="/">خانه</a> · <a href="/shop">فروشگاه سرویس خواب و تخت خواب</a> · <a href="/shop/adult">سرویس خواب بزرگسال</a> · <a href="/shop/teen">سرویس خواب نوجوان</a> · <a href="/journal">مجله و مقالات</a> · <a href="/about">درباره دکوتاک</a> · <a href="/contact">تماس با ما</a> · <a href="/faq">سوالات متداول</a> · <a href="/shipping">راهنمای ارسال و تحویل</a> · <a href="/club">باشگاه مشتریان</a> · <a href="/studio">استودیو طراحی اتاق خواب</a></nav>';
+    return '<nav aria-label="صفحه‌های اصلی"><a href="/">خانه</a> · <a href="/shop">فروشگاه سرویس خواب و تخت خواب</a> · <a href="/shop/adult">سرویس خواب بزرگسال</a> · <a href="/shop/teen">سرویس خواب نوجوان</a> · <a href="/journal">مجله و مقالات</a> · <a href="/about">درباره دکوتاک</a> · <a href="/contact">تماس با ما</a> · <a href="/isfahan-bedroom">سرویس خواب در اصفهان</a> · <a href="/faq">سوالات متداول</a> · <a href="/shipping">راهنمای ارسال و تحویل</a> · <a href="/club">باشگاه مشتریان</a> · <a href="/studio">استودیو طراحی اتاق خواب</a></nav>';
 }
 function scard($p) {
     $im = simg(isset($p['img']) ? $p['img'] : '');
@@ -181,14 +244,8 @@ function sbc_ld($pairs) {
     return ['@context' => 'https://schema.org', '@type' => 'BreadcrumbList', 'itemListElement' => $l];
 }
 function sbiz($desc) {
-    global $O, $T, $BR;
-    $b = ['@context' => 'https://schema.org', '@type' => 'FurnitureStore', 'name' => 'دکوتاک', 'alternateName' => 'Decotak', 'url' => $O . '/', 'logo' => $O . '/assets/logo-header.png', 'image' => $O . '/assets/logo-header.png', 'description' => $desc, 'areaServed' => 'IR', 'priceRange' => '$$'];
-    $ph = isset($T['phone']) ? $T['phone'] : '';
-    if ($ph === '') { foreach ($BR as $x) { if (!empty($x['p'])) { $ph = $x['p']; break; } } }
-    if ($ph !== '') $b['telephone'] = $ph;
-    if (!empty($T['email'])) $b['email'] = $T['email'];
-    if (!empty($BR[0]['a'])) $b['address'] = ['@type' => 'PostalAddress', 'streetAddress' => $BR[0]['a'], 'addressLocality' => 'اصفهان', 'addressCountry' => 'IR'];
-    return $b;
+    preg_match('#<script type="application/json" id="orgld">(.*?)</script>#su', (string) @file_get_contents(__DIR__ . '/index.html'), $m);
+    return json_decode((string) ($m[1] ?? ''), true);
 }
 
 $r = null; // نتیجه‌ی مسیریابی
@@ -204,9 +261,9 @@ if ($norm === '/') {
     foreach ($BU as $b) { $bun .= '<li><a href="/bundle/' . (int) $b['id'] . '">' . sx(isset($b['n']) ? $b['n'] : '') . '</a> — ' . sfa(isset($b['price']) ? $b['price'] : 0) . ' تومان</li>'; }
     $feat = '';
     foreach (array_slice($PR, 0, 8) as $p) { $feat .= scard($p); }
-    $body = snav() . '<h1>' . sx($T['heroTitle']) . '</h1><p>' . sx($T['heroSub']) . '</p><p><a href="/shop">' . sx($T['heroCta']) . '</a></p>'
+    $body = snav() . '<h1>' . sx($T['hTitle']) . '</h1><p>' . sx($T['hSub']) . '</p><p><a href="/shop">' . sx($T['hCta']) . '</a></p>'
         . ($cats !== '' ? '<h2>' . sx($T['catTitle']) . '</h2><ul>' . $cats . '</ul>' : '')
-        . '<h2>' . sx($T['ageTitle']) . '</h2><ul><li><a href="/shop/adult">سرویس خواب بزرگسال؛ تخت، میز آرایش و تشک</a></li><li><a href="/shop/teen">سرویس خواب نوجوان؛ تخت و میز تحریر</a></li></ul>'
+        . '<h2>' . sx($T['clTitle']) . '</h2><ul><li><a href="/shop/adult">' . sx($T['adT']) . ' — سرویس خواب بزرگسال؛ تخت، میز آرایش و تشک</a></li><li><a href="/shop/teen">' . sx($T['tnT']) . ' — سرویس خواب نوجوان؛ تخت و میز تحریر</a></li></ul>'
         . ($bun !== '' ? '<h2>' . sx($T['bunTitle']) . '</h2><p>' . sx($T['bunSub']) . '</p><ul>' . $bun . '</ul>' : '')
         . ($feat !== '' ? '<h2>' . sx($T['featTitle']) . '</h2>' . $feat : '');
     $r = ['status' => 200, 'title' => $HOME_T, 'desc' => $HOME_D, 'canon' => '/', 'robots' => 'index,follow,max-image-preview:large', 'type' => 'website', 'img' => '', 'body' => $body, 'ld' => [sbiz($HOME_D)]];
@@ -314,6 +371,20 @@ if ($norm === '/') {
             $r = ['status' => 200, 'title' => $title, 'desc' => $desc, 'canon' => '/bundle/' . $id, 'robots' => 'index,follow,max-image-preview:large', 'type' => 'product', 'img' => $im, 'body' => $body, 'ld' => $ld];
         }
     }
+} elseif ($norm === '/isfahan-bedroom') {
+    preg_match('#<template id="isf">(.*?)</template>#su', (string) @file_get_contents(__DIR__ . '/index.html'), $tm);
+    if (empty($tm[1])) sstatic();
+    preg_match_all('#<details class="q" open><summary>(.*?)</summary><p>(.*?)</p></details>#su', $tm[1], $fq, PREG_SET_ORDER);
+    $qa = [];
+    foreach ($fq as $f) $qa[] = ['@type' => 'Question', 'name' => $f[1], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[2]]];
+    $r = ['status' => 200, 'title' => 'سرویس خواب در اصفهان | تولید و فروش دکوتاک', 'desc' => 'تولید و فروش سرویس خواب بزرگسال و نوجوان در اصفهان؛ کارخانه دکوتاک و دو فروشگاه حضوری در بازار مبل رهنان.', 'canon' => '/isfahan-bedroom', 'robots' => 'index,follow,max-image-preview:large', 'type' => 'website', 'img' => '', 'body' => snav() . $tm[1],
+        'ld' => [sbiz(''), sbc_ld([['سرویس خواب در اصفهان', '/isfahan-bedroom']]), ['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => $qa]]];
+} elseif (isset(sarts()[$norm])) {
+    $a = sarts()[$norm];
+    $r = ['status' => 200, 'title' => $a['t'], 'desc' => $a['d'], 'canon' => $a['p'], 'robots' => 'index,follow,max-image-preview:large', 'type' => 'article', 'img' => $a['i'], 'body' => snav() . $a['b'],
+        'ld' => [['@context' => 'https://schema.org', '@type' => 'Article', 'headline' => scut($a['n'], 110), 'description' => $a['d'], 'image' => [sabs($a['i'])], 'mainEntityOfPage' => $O . $a['p'], 'inLanguage' => 'fa',
+            'author' => ['@type' => 'Organization', 'name' => 'دکوتاک'], 'publisher' => ['@type' => 'Organization', 'name' => 'دکوتاک', 'logo' => ['@type' => 'ImageObject', 'url' => $O . '/assets/logo-header.png']]],
+            sbc_ld([['سرویس خواب در اصفهان', '/isfahan-bedroom'], [$a['n'], $a['p']]])]];
 } elseif ($norm === '/journal') {
     $l = '';
     foreach ($POSTS as $p) { if (!empty($p['slug'])) $l .= '<article><h2><a href="/journal/' . rawurlencode((string) $p['slug']) . '">' . sx(isset($p['title']) ? $p['title'] : '') . '</a></h2><p>' . sx(isset($p['excerpt']) ? $p['excerpt'] : '') . '</p></article>'; }
@@ -326,8 +397,7 @@ if ($norm === '/') {
     } else {
         $title = (!empty($p['seoTitle']) ? $p['seoTitle'] : $p['title']) . ' | دکوتاک';
         $desc = scut(!empty($p['seoDesc']) ? $p['seoDesc'] : (!empty($p['excerpt']) ? $p['excerpt'] : $p['title']), 158);
-        $paras = '';
-        foreach (preg_split('/\n{2,}/', (string) (isset($p['body']) ? $p['body'] : '')) as $para) { if (trim($para) !== '') $paras .= '<p>' . nl2br(sx($para)) . '</p>'; }
+        $paras = spbody($p);
         $more = '';
         $n = 0;
         foreach ($POSTS as $x) { if (isset($x['slug']) && $x['slug'] !== $p['slug'] && $n < 3) { $more .= '<li><a href="/journal/' . rawurlencode((string) $x['slug']) . '">' . sx($x['title']) . '</a></li>'; $n++; } }
@@ -337,8 +407,8 @@ if ($norm === '/') {
             . ($more !== '' ? '<h2>مقالات دیگر</h2><ul>' . $more . '</ul>' : '') . ($prods !== '' ? '<h2>محصولات پیشنهادی</h2><ul>' . $prods . '</ul>' : '');
         $path = '/journal/' . rawurlencode((string) $p['slug']);
         if ($norm !== '/journal/' . $p['slug']) sgo($path);
-        $r = ['status' => 200, 'title' => $title, 'desc' => $desc, 'canon' => $path, 'robots' => 'index,follow,max-image-preview:large', 'type' => 'article', 'img' => '', 'body' => $body,
-            'ld' => [['@context' => 'https://schema.org', '@type' => 'Article', 'headline' => scut($p['title'], 110), 'description' => $desc, 'mainEntityOfPage' => $O . $path, 'inLanguage' => 'fa',
+        $r = ['status' => 200, 'title' => $title, 'desc' => $desc, 'canon' => $path, 'robots' => 'index,follow,max-image-preview:large', 'type' => 'article', 'img' => spcover($p), 'body' => $body,
+            'ld' => [['@context' => 'https://schema.org', '@type' => 'Article', 'image' => (array_values(array_filter(array_map(function ($x) { return sabs($x['u']); }, spimgs($p)))) ?: [$O . '/assets/og-decotak.jpg']), 'headline' => scut($p['title'], 110), 'description' => $desc, 'mainEntityOfPage' => $O . $path, 'inLanguage' => 'fa',
                 'author' => ['@type' => 'Organization', 'name' => 'دکوتاک'], 'publisher' => ['@type' => 'Organization', 'name' => 'دکوتاک', 'logo' => ['@type' => 'ImageObject', 'url' => $O . '/assets/logo-header.png']]],
                 sbc_ld([['مجله', '/journal'], [$p['title'], $path]])]];
     }
@@ -382,9 +452,10 @@ $head = '';
 if ($r['canon'] !== '') $head .= '<link rel="canonical" href="' . sx($O . $r['canon']) . '">' . "\n";
 $head .= '<meta property="og:title" content="' . sx($r['title']) . '"><meta property="og:description" content="' . sx($r['desc']) . '"><meta property="og:type" content="' . sx($r['type']) . '"><meta property="og:site_name" content="دکوتاک"><meta property="og:locale" content="fa_IR">';
 if ($r['canon'] !== '') $head .= '<meta property="og:url" content="' . sx($O . $r['canon']) . '">';
+if ($r['img'] === '') $r['img'] = '/assets/og-decotak.jpg';
 if ($r['img'] !== '') $head .= '<meta property="og:image" content="' . sx(sabs($r['img'])) . '">';
 $gsc = preg_replace('/[^A-Za-z0-9_\-]/', '', (string) env('GSC_VERIFY', ''));
-if ($gsc !== '') $head .= '<meta name="google-site-verification" content="' . sx($gsc) . '">';
+if ($gsc !== '' && strpos($tpl, 'name="google-site-verification"') === false) $head .= '<meta name="google-site-verification" content="' . sx($gsc) . '">';
 $tpl = str_replace('</head>', $head . "\n</head>", $tpl);
 if (count($r['ld'])) {
     $json = json_encode(count($r['ld']) > 1 ? $r['ld'] : $r['ld'][0], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);

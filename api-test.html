@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="fa">
+<meta charset="UTF-8">
+<title>DecoTaaK API Test</title>
+<body>
+<h3>API Test</h3>
+<button onclick="testAPI()">Test API</button>
+<pre id="result">آماده تست</pre>
+
+<script>
+async function testAPI() {
+  const result = document.getElementById('result');
+  result.textContent = 'در حال اتصال...';
+
+  try {
+    const response = await fetch('/api/notify', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'status'})
+    });
+
+    result.textContent =
+      'HTTP: ' + response.status + '\n' +
+      await response.text();
+  } catch (error) {
+    result.textContent = error.toString();
+  }
+}
+</script>
+</body>
+</html>
