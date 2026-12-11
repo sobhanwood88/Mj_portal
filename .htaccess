@@ -27,12 +27,21 @@ RewriteRule ^index\.(html|php)$ / [R=301,L]
 RewriteRule ^api/notify/?$ notify.php [L,QSA]
 
 # نقشه‌ی سایت (از روی اطلاعات زنده‌ی سایت ساخته می‌شود)
+RewriteCond %{DOCUMENT_ROOT}/seo.php -f
 RewriteRule ^sitemap\.xml$ seo.php?sitemap=1 [L,QSA]
 
-# صفحه‌های قابل‌ایندکس: با متن کامل از سمت سرور (seo.php)
+# صفحه‌های قابل‌ایندکس: اگر seo.php روی هاست باشد با متن کامل از سمت سرور، وگرنه خود برنامه‌ی سایت (index.html)
+RewriteCond %{DOCUMENT_ROOT}/seo.php -f
 RewriteRule ^$ seo.php [L]
-RewriteRule ^(shop(/adult|/teen)?|about|contact|faq|terms|privacy|shipping|club|studio|journal)/?$ seo.php [L]
+RewriteRule ^$ index.html [L]
+
+RewriteCond %{DOCUMENT_ROOT}/seo.php -f
+RewriteRule ^(shop(/adult|/teen)?|about|contact|faq|terms|privacy|shipping|club|studio|journal|isfahan-bedroom|isfahan-bedroom-set|wood-industry-isfahan|modern-bedroom-furniture-technology-isfahan)/?$ seo.php [L]
+RewriteRule ^(shop(/adult|/teen)?|about|contact|faq|terms|privacy|shipping|club|studio|journal|isfahan-bedroom|isfahan-bedroom-set|wood-industry-isfahan|modern-bedroom-furniture-technology-isfahan)/?$ index.html [L]
+
+RewriteCond %{DOCUMENT_ROOT}/seo.php -f
 RewriteRule ^(category|product|bundle|journal)/.+$ seo.php [L]
+RewriteRule ^(category|product|bundle|journal)/.+$ index.html [L]
 
 # صفحه‌های خصوصی/کاربری: برنامه‌ی سایت، با noindex در هدر
 RewriteRule ^(cart|checkout|account|track|done|paid|payfail|dashboard)(/.*)?$ index.html [L,E=DT_NOINDEX:1]
@@ -47,7 +56,7 @@ Header set X-Robots-Tag "noindex, follow" env=REDIRECT_DT_NOINDEX
 </IfModule>
 
 # فایل‌های حساس را نبندید به روی مرورگر
-<FilesMatch "^(config\.php|config[._]sample\.php|decotak-config\.php|\.env|\.gitignore|data\.php|data\.json|db\.json|users\.json|sessions\.json|lock\.dat)$">
+<FilesMatch "^(config\.php|config[._]sample\.php|decotak-config\.php|\.env|\.gitignore|data\.php|data\.json|db\.json|users\.json|sessions\.json|lock\.dat|error_log)$">
 <IfModule mod_authz_core.c>
 Require all denied
 </IfModule>
@@ -73,9 +82,6 @@ ExpiresByType image/svg+xml "access plus 30 days"
 # هدرهای امنیتی ساده
 <IfModule mod_headers.c>
 Header always set X-Content-Type-Options "nosniff"
-Header always set X-Frame-Options "SAMEORIGIN"
-Header always set Referrer-Policy "strict-origin-when-cross-origin"
-</IfModule>Type-Options "nosniff"
 Header always set X-Frame-Options "SAMEORIGIN"
 Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
