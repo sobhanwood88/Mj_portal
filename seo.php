@@ -387,6 +387,7 @@ if ($norm === '/') {
             sbc_ld([['سرویس خواب در اصفهان', '/isfahan-bedroom'], [$a['n'], $a['p']]])]];
 } elseif ($norm === '/journal') {
     $l = '';
+    foreach (sarts() as $a) { $l .= '<article><h2><a href="' . sx($a['p']) . '">' . sx($a['n']) . '</a></h2><p>' . sx($a['d']) . '</p></article>'; }
     foreach ($POSTS as $p) { if (!empty($p['slug'])) $l .= '<article><h2><a href="/journal/' . rawurlencode((string) $p['slug']) . '">' . sx(isset($p['title']) ? $p['title'] : '') . '</a></h2><p>' . sx(isset($p['excerpt']) ? $p['excerpt'] : '') . '</p></article>'; }
     $body = snav() . sbc([['مجله']]) . '<h1>مقالات و راهنمای انتخاب</h1><p>نکته‌های خواب، نگهداری و انتخاب سرویس.</p>' . ($l !== '' ? $l : '<p>هنوز مقاله‌ای منتشر نشده است.</p>');
     $r = ['status' => 200, 'title' => 'مجله دکوتاک | راهنمای انتخاب تشک و سرویس خواب', 'desc' => 'مقالات و راهنمای انتخاب تشک، تخت و نگهداری مبلمان چوبی از دکوتاک.', 'canon' => '/journal', 'robots' => 'index,follow,max-image-preview:large', 'type' => 'website', 'img' => '', 'body' => $body, 'ld' => [sbc_ld([['مجله', '/journal']])]];
