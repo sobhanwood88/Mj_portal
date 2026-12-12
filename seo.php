@@ -78,7 +78,7 @@ $DEF_T = [
 $DEF_BR = [
     ['t' => 'شعبه اصلی', 'a' => 'اصفهان، بازار مبل رهنان، خیابان شریف شرقی، ما بین کوچه ۴۴ و ۴۲', 'p' => '09135507030'],
     ['t' => 'شعبه دوم', 'a' => 'اصفهان، بازار مبل رهنان، خیابان شریف شرقی، جنب کوچه ۵۷', 'p' => '03133315551'],
-    ['t' => 'کارخانه', 'a' => 'اصفهان - رهنان', 'p' => ''],
+    ['t' => 'کارخانه', 'a' => 'اصفهان - رهنان', 'p' => '09135507030'],
 ];
 $FAQ = [
     ['ارسال به کجا انجام می‌شود؟', 'به سراسر ایران. هزینه ارسال پیش از ثبت نهایی سفارش نمایش داده می‌شود.'],
@@ -225,7 +225,7 @@ if ($norm === '/index.html' || $norm === '/index.php' || $norm === '/seo.php') s
 
 // ---------- ساخت اجزای صفحه ----------
 function snav() {
-    return '<nav aria-label="صفحه‌های اصلی"><a href="/">خانه</a> · <a href="/shop">فروشگاه سرویس خواب و تخت خواب</a> · <a href="/shop/adult">سرویس خواب بزرگسال</a> · <a href="/shop/teen">سرویس خواب نوجوان</a> · <a href="/journal">مجله و مقالات</a> · <a href="/about">درباره دکوتاک</a> · <a href="/contact">تماس با ما</a> · <a href="/isfahan-bedroom">سرویس خواب در اصفهان</a> · <a href="/faq">سوالات متداول</a> · <a href="/shipping">راهنمای ارسال و تحویل</a> · <a href="/club">باشگاه مشتریان</a> · <a href="/studio">استودیو طراحی اتاق خواب</a></nav>';
+    return '<nav aria-label="صفحه‌های اصلی"><a href="/">خانه</a> · <a href="/shop">فروشگاه سرویس خواب و تخت خواب</a> · <a href="/shop/adult">سرویس خواب بزرگسال</a> · <a href="/shop/teen">سرویس خواب نوجوان</a> · <a href="/journal">مجله و مقالات</a> · <a href="/about">درباره دکوتاک</a> · <a href="/contact">تماس با ما</a> · <a href="/isfahan-bedroom">سرویس خواب اصفهان</a> · <a href="/faq">سوالات متداول</a> · <a href="/shipping">راهنمای ارسال و تحویل</a> · <a href="/club">باشگاه مشتریان</a> · <a href="/studio">استودیو طراحی اتاق خواب</a></nav>';
 }
 function scard($p) {
     $im = simg(isset($p['img']) ? $p['img'] : '');
@@ -377,7 +377,7 @@ if ($norm === '/') {
     preg_match_all('#<details class="q" open><summary>(.*?)</summary><p>(.*?)</p></details>#su', $tm[1], $fq, PREG_SET_ORDER);
     $qa = [];
     foreach ($fq as $f) $qa[] = ['@type' => 'Question', 'name' => $f[1], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $f[2]]];
-    $r = ['status' => 200, 'title' => 'سرویس خواب در اصفهان | تولید و فروش دکوتاک', 'desc' => 'تولید و فروش سرویس خواب بزرگسال و نوجوان در اصفهان؛ کارخانه دکوتاک و دو فروشگاه حضوری در بازار مبل رهنان.', 'canon' => '/isfahan-bedroom', 'robots' => 'index,follow,max-image-preview:large', 'type' => 'website', 'img' => '', 'body' => snav() . $tm[1],
+    $r = ['status' => 200, 'title' => 'سرویس خواب اصفهان | کارخانه و فروشگاه دکوتاک در رهنان', 'desc' => 'خرید سرویس خواب اصفهان مستقیم از کارخانه دکوتاک؛ تخت خواب، میز آرایش و تشک بزرگسال و نوجوان. دو فروشگاه حضوری در بازار مبل رهنان اصفهان و ارسال به سراسر ایران.', 'canon' => '/isfahan-bedroom', 'robots' => 'index,follow,max-image-preview:large', 'type' => 'website', 'img' => '', 'body' => snav() . $tm[1],
         'ld' => [sbiz(''), sbc_ld([['سرویس خواب در اصفهان', '/isfahan-bedroom']]), ['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => $qa]]];
 } elseif (isset(sarts()[$norm])) {
     $a = sarts()[$norm];

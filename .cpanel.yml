@@ -5,3 +5,7 @@ deployment:
     - /bin/cp -f index.html $DEPLOYPATH
     - /bin/cp -f notify.php $DEPLOYPATH
     - /bin/cp -f .htaccess $DEPLOYPATH
+    - /bin/cp -f seo.php $DEPLOYPATH
+    - /bin/cp -f robots.txt $DEPLOYPATH
+    - /bin/cp -f llms.txt $DEPLOYPATH
+    - /bin/cp -f 404.html $DEPLOYPATH
