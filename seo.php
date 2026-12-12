@@ -424,6 +424,7 @@ if ($norm === '/') {
     } elseif ($m[1] === 'contact') {
         $content = '<div class="card">' . (!empty($T['phone']) ? '<p>تلفن: ' . sx($T['phone']) . '</p>' : '') . (!empty($T['email']) ? '<p>ایمیل: ' . sx($T['email']) . '</p>' : '') . (!empty($T['addr']) ? '<p>آدرس: ' . sx($T['addr']) . '</p>' : '');
         foreach ($BR as $b) { if (!empty($b['t']) || !empty($b['a'])) $content .= '<p>' . sx(isset($b['t']) ? $b['t'] : '') . ': ' . sx(isset($b['a']) ? $b['a'] : '') . (!empty($b['p']) ? ' — ' . sx($b['p']) : '') . '</p>'; }
+        $content .= '<p>ساعت کاری فروشگاه‌ها و کارخانه: ۹ صبح تا ۱۱ شب.</p>';
         $content .= '<p>برای سفارش و مشاوره از همین سایت سفارش ثبت کنید؛ کارشناس فروش با شما تماس می‌گیرد.</p></div>';
         $ld[] = sbiz($pg[1]);
     }
