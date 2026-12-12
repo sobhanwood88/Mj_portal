@@ -36,8 +36,8 @@ RewriteRule ^$ seo.php [L]
 RewriteRule ^$ index.html [L]
 
 RewriteCond %{DOCUMENT_ROOT}/seo.php -f
-RewriteRule ^(shop(/adult|/teen)?|about|contact|faq|terms|privacy|shipping|club|studio|journal|isfahan-bedroom|isfahan-bedroom-set|wood-industry-isfahan|modern-bedroom-furniture-technology-isfahan)/?$ seo.php [L]
-RewriteRule ^(shop(/adult|/teen)?|about|contact|faq|terms|privacy|shipping|club|studio|journal|isfahan-bedroom|isfahan-bedroom-set|wood-industry-isfahan|modern-bedroom-furniture-technology-isfahan)/?$ index.html [L]
+RewriteRule ^(shop(/adult|/teen)?|about|contact|faq|terms|privacy|shipping|club|studio|journal|isfahan-bedroom|isfahan-bedroom-set|wood-industry-isfahan|modern-bedroom-furniture-technology-isfahan|financial-management-installment-bedroom-isfahan)/?$ seo.php [L]
+RewriteRule ^(shop(/adult|/teen)?|about|contact|faq|terms|privacy|shipping|club|studio|journal|isfahan-bedroom|isfahan-bedroom-set|wood-industry-isfahan|modern-bedroom-furniture-technology-isfahan|financial-management-installment-bedroom-isfahan)/?$ index.html [L]
 
 RewriteCond %{DOCUMENT_ROOT}/seo.php -f
 RewriteRule ^(category|product|bundle|journal)/.+$ seo.php [L]
