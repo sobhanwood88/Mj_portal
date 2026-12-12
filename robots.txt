@@ -3,8 +3,8 @@ Allow: /
 Disallow: /dashboard
 Disallow: /api/
 
-# موتورهای جستجو و دستیارهای هوش مصنوعی: دسترسی به محتوای عمومی سایت آزاد است
-# (هر گروه قوانین خودش را دارد، پس مسیرهای خصوصی در همه تکرار شده‌اند)
+# Search engines and AI assistants: public pages are open to all.
+# Each group has its own rules, so private paths are repeated in every group.
 User-agent: GPTBot
 User-agent: OAI-SearchBot
 User-agent: ChatGPT-User
@@ -21,5 +21,5 @@ Allow: /
 Disallow: /dashboard
 Disallow: /api/
 
-# آدرس سایت‌مپ: اگر آدرس سایت شما decotak.com نیست، این خط را اصلاح کنید
+# Sitemap (generated dynamically by seo.php)
 Sitemap: https://decotak.com/sitemap.xml
