@@ -402,44 +402,67 @@ a.cc{color:#fff;text-decoration:none}
 .isf{max-width:760px;margin:auto;padding:16px 20px;line-height:2}.isf img{width:100%;height:auto;border-radius:12px}.isf .lead{border-inline-start:4px solid var(--tq);padding-inline-start:1rem}.isf h2{margin-top:2rem}
 /* ===== Decotak auth UI: کد پیامکی (خانه‌های OTP) + فرم ورود ===== */
 .axf{--fg:var(--ink);--fld:var(--card);--bd:var(--line);--mu:var(--mut);--tr:var(--line);display:block;margin-bottom:14px;text-align:start}
-.ax{--fg:#f6eedd;--fld:rgba(255,255,255,.06);--bd:rgba(227,200,149,.28);--mu:rgba(246,238,221,.66);--tr:rgba(255,255,255,.14);position:relative;max-width:430px;margin:6px auto 10px;padding:26px 22px 20px;border-radius:14px;color:#f6eedd;text-align:center;overflow:hidden;background:radial-gradient(120% 80% at 50% -12%,rgba(176,138,82,.32),transparent 62%),linear-gradient(160deg,#26332c,#141d1a);border:1px solid rgba(176,138,82,.5);box-shadow:0 32px 60px -30px rgba(18,26,23,.8),inset 0 1px 0 rgba(255,236,190,.14)}
+.ax{--fg:#f6eedd;--fld:rgba(255,255,255,.06);--bd:rgba(227,200,149,.28);--mu:rgba(246,238,221,.66);--tr:rgba(255,255,255,.14);position:relative;max-width:430px;margin:6px auto 10px;padding:26px 22px 20px;border-radius:18px;color:#f6eedd;text-align:center;background:radial-gradient(120% 80% at 50% -12%,rgba(176,138,82,.32),transparent 62%),linear-gradient(160deg,#26332c,#141d1a);border:1px solid rgba(176,138,82,.5);box-shadow:0 32px 60px -30px rgba(18,26,23,.8),inset 0 1px 0 rgba(255,236,190,.14);transition:border-color .35s,box-shadow .35s;animation:axin .65s cubic-bezier(.2,.8,.2,1) both}
+.ax>*{animation:axup .55s cubic-bezier(.2,.8,.2,1) both}
+.ax>:nth-child(1){animation-delay:.08s}.ax>:nth-child(2){animation-delay:.14s}.ax>:nth-child(3){animation-delay:.2s}.ax>:nth-child(4){animation-delay:.26s}.ax>:nth-child(5){animation-delay:.32s}.ax>:nth-child(6){animation-delay:.38s}.ax>:nth-child(7){animation-delay:.44s}
 .ax .axf{--fg:#f6eedd;--fld:rgba(255,255,255,.06);--bd:rgba(227,200,149,.28);--mu:rgba(246,238,221,.66);--tr:rgba(255,255,255,.14)}
+.ax.bad{border-color:#ff6b57;box-shadow:0 0 0 1px rgba(255,107,87,.55),0 0 46px -6px rgba(255,80,60,.6),0 32px 60px -30px rgba(18,26,23,.8);animation:axbad .7s ease both}
+.ax.good{border-color:#3ccf86;box-shadow:0 0 0 1px rgba(60,207,134,.55),0 0 46px -8px rgba(60,207,134,.6),0 32px 60px -30px rgba(18,26,23,.8)}
+.ax.out{animation:axout .4s ease-in forwards;pointer-events:none}
 .ax h3{font-family:inherit;font-size:19px;font-weight:700;color:#fff7e4;margin:14px 0 4px}
 .ax p{margin:0 0 14px;color:rgba(246,238,221,.72);font-size:14px;line-height:1.9}
 .ax p b{display:inline;margin:0;color:var(--gl);font-weight:600}
 .axi{display:grid;place-items:center;width:46px;height:46px;margin:0 auto;border-radius:12px;color:#18221f;background:linear-gradient(145deg,#f0dcae,#b08a52);box-shadow:0 12px 26px -12px rgba(176,138,82,.95)}
 .axi svg{width:22px;height:22px}
 .axf>label{display:block;margin-bottom:6px;font-size:13px;color:var(--mu)}
-.axp{position:relative;direction:ltr}
-.axp input,.axp select{display:block;width:100%;height:48px;margin:0;padding:0 14px;font-size:16px;color:var(--fg);background:var(--fld);border:1px solid var(--bd);border-radius:8px;transition:border-color .2s,box-shadow .2s,background .2s}
+.axp{--sc:var(--gd);position:relative;direction:ltr}
+.axp[data-s="p"]{--sc:#e3c895}.axp[data-s="1"]{--sc:#ff6b57}.axp[data-s="2"]{--sc:#e3a82f}.axp[data-s="3"]{--sc:#9cc24a}.axp[data-s="4"]{--sc:#2fd07f}
+.axp input,.axp select{display:block;width:100%;height:48px;margin:0;padding:0 14px;font-size:16px;color:var(--fg);background:var(--fld);border:1px solid var(--bd);border-radius:8px;transition:border-color .25s,box-shadow .25s,background .2s}
+.axp[data-s] input{border-color:var(--sc)}
 .axp select{direction:rtl}
 .axp.pw input{padding-right:46px}
-.axp input:focus,.axp select:focus{outline:0;border-color:var(--gd);box-shadow:0 0 0 3px rgba(176,138,82,.22)}
+.axp input:focus,.axp select:focus{outline:0;border-color:var(--sc);box-shadow:0 0 0 3px rgba(176,138,82,.22)}
 .ax .axp input:-webkit-autofill{-webkit-text-fill-color:#f6eedd;box-shadow:0 0 0 100px #25302a inset}
 .ax .axp select option{color:#18221f}
-.axp.vl input{border-color:#34c27c}
-.axv{position:absolute;right:15px;top:50%;width:7px;height:13px;margin-top:-9px;border:solid #34c27c;border-width:0 2px 2px 0;transform:rotate(40deg) scale(0);opacity:0;transition:.25s}
+.axl{position:absolute;left:1px;bottom:0;height:2px;width:0;max-width:calc(100% - 2px);border-radius:2px;background:var(--sc);transition:width .35s ease,background .3s;pointer-events:none;text-decoration:none}
+.axp[data-s] .axl{width:var(--p,0)}
+.axv{position:absolute;right:15px;top:50%;width:7px;height:13px;margin-top:-9px;border:solid #2fd07f;border-width:0 2px 2px 0;transform:rotate(40deg) scale(0);opacity:0;transition:.25s}
 .axp.vl .axv{transform:rotate(40deg) scale(1);opacity:1}
-.axe{position:absolute;right:5px;top:50%;width:38px;height:38px;margin:-19px 0 0;padding:0;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mu);cursor:pointer}
+.axp.pw:not(.show) .axpi{color:transparent;caret-color:transparent}
+.axp.pw:not(.show) .axpi::selection{background:transparent}
+.axd{position:absolute;left:15px;right:15px;top:0;bottom:0;display:flex;align-items:center;gap:6px;overflow:hidden;pointer-events:none}
+.axd i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--fg);animation:axdot .22s ease-out}
+.axp.pw:focus-within .axd::after{content:"";flex:none;width:2px;height:20px;margin-left:2px;border-radius:2px;background:var(--gl);animation:axcar 1s steps(1) infinite}
+.axp.show .axd{display:none}
+.axe{position:absolute;right:5px;top:50%;z-index:2;width:38px;height:38px;margin:-19px 0 0;padding:0;display:grid;place-items:center;border:0;border-radius:8px;background:none;color:var(--mu);cursor:pointer}
 .axe:hover{color:var(--fg)}
 .axe svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .axe .sl{display:none}.axe.hide .sl{display:block}
-.axh{min-height:20px;margin-top:6px;font-size:12.5px;line-height:1.7;color:var(--mu);transition:color .2s}
+.axcc{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;display:grid;place-items:center;border-radius:50%;background:#2fd07f;box-shadow:0 0 18px rgba(47,208,127,.7);transform:scale(.1);opacity:0;transition:transform .4s cubic-bezier(.3,1.7,.5,1),opacity .2s;pointer-events:none}
+.axcc svg{width:15px;height:15px;fill:none;stroke:#0d2a1c;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.axp.chk .axcc{transform:scale(1);opacity:1}
+.axp.chk .axpi{border-color:#2fd07f}
+.axd.mrg i{animation:axmg .55s cubic-bezier(.6,0,.35,1) both;animation-delay:calc(var(--k)*12ms)}
+.axd.mrg.hid i{opacity:0;transition:opacity .12s}
+.axd.mrg::after,.axd.roll::after{display:none}
+.axp.brk{z-index:5}
+.axp.brk input{border-color:#ff6b57;box-shadow:0 0 0 3px rgba(255,107,87,.22)}
+.axp.brk::after{content:"";position:absolute;left:6px;top:31px;width:calc(100% - 12px);height:2px;border-radius:2px;background:#ff6b57;box-shadow:0 0 10px rgba(255,107,87,.8);transform-origin:0 50%;animation:axramp .35s ease-out both;pointer-events:none}
+.axd.roll{overflow:visible}
+.axd.roll i{animation:axroll 1.3s linear both;animation-delay:calc(var(--k)*50ms + .25s)}
+.axh{min-height:20px;margin-top:6px;font-size:12.5px;line-height:1.7;color:var(--mu);transition:color .25s}
 .axh.b{color:var(--bad)}.axh.m{color:#b9801c}.axh.g{color:#1f9a5e}
 .ax .axh.b{color:#ff9d8c}.ax .axh.m{color:#f0c26a}.ax .axh.g{color:#6fe0a8}
-.axm{display:flex;gap:5px;margin-top:9px;direction:ltr}
-.axm i{flex:1;height:4px;border-radius:4px;background:var(--tr);transition:background .3s}
-.axm[data-l="1"] i:nth-child(1){background:#e0644f}
-.axm[data-l="2"] i:nth-child(-n+2){background:#e3a82f}
-.axm[data-l="3"] i:nth-child(-n+3){background:#9cc24a}
-.axm[data-l="4"] i{background:#2fa56a}
-button.axb{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin-top:8px;padding:0 18px;border:0;border-radius:8px;font:inherit;font-weight:700;font-size:15px;white-space:nowrap;color:#18221f;background:linear-gradient(135deg,#f0dcae,#b08a52);box-shadow:0 14px 28px -14px rgba(176,138,82,.95),inset 0 1px 0 rgba(255,255,255,.5);cursor:pointer;transition:transform .2s,filter .2s,background .35s,color .35s}
+.axh.pop{animation:axup .4s ease both}
+button.axb{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin-top:8px;padding:0 18px;border:0;border-radius:8px;font:inherit;font-weight:700;font-size:15px;white-space:nowrap;color:#18221f;background:linear-gradient(135deg,#f0dcae,#b08a52);box-shadow:0 14px 28px -14px rgba(176,138,82,.95),inset 0 1px 0 rgba(255,255,255,.5);cursor:pointer;transition:transform .2s,filter .2s,background .4s,color .4s,box-shadow .4s}
 button.axb:hover{filter:brightness(1.07)}
 button.axb:active{transform:translateY(1px) scale(.99)}
-button.axb.ld{pointer-events:none;filter:saturate(.75)}
-button.axb.ok{pointer-events:none;color:#fff;background:linear-gradient(135deg,#3ccf86,#1f9a5e);box-shadow:0 14px 28px -14px rgba(31,154,94,.9)}
+button.axb.ld{pointer-events:none;animation:axpress .5s ease-out both}
+button.axb.ok{pointer-events:none}
+button.axb.ok.gr{color:#fff;background:linear-gradient(135deg,#2fe08a,#12a35e);box-shadow:0 14px 30px -12px rgba(31,200,120,.9)}
+button.axb.ok.gr span{padding:4px 14px;border:1.5px solid rgba(255,255,255,.75);border-radius:5px;font-size:13px;letter-spacing:.4px}
 .axsp{width:17px;height:17px;border:2px solid rgba(24,34,31,.25);border-top-color:#18221f;border-radius:50%;animation:axspin .7s linear infinite}
-.axck{width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.axck{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .axck path{stroke-dasharray:24;animation:axdr .4s .05s ease-out backwards}
 button.axk{display:inline;padding:2px 4px;border:0;border-radius:0;background:none;font:inherit;font-size:13px;color:var(--gl);text-decoration:underline;text-underline-offset:4px;white-space:normal;cursor:pointer}
 .axr{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:16px;font-size:13px;color:var(--mu)}
@@ -447,24 +470,41 @@ button.axk{display:inline;padding:2px 4px;border:0;border-radius:0;background:no
 .axfoot{margin:16px 0 0!important;font-size:14px}
 .axfoot a{color:var(--gl);border-bottom:1px solid rgba(227,200,149,.45);padding-bottom:2px}
 .otp{position:relative;width:max-content;max-width:100%;margin:18px auto 4px}
-.otpb{display:flex;gap:9px;direction:ltr}
-.otpb i{position:relative;display:grid;place-items:center;width:clamp(40px,12.5vw,52px);height:clamp(52px,16vw,64px);font-style:normal;font-size:26px;font-weight:700;color:#f6eedd;background:rgba(255,255,255,.06);border:1.5px solid rgba(227,200,149,.3);border-radius:10px;transform-origin:100% 100%;transition:border-color .2s,background .25s,box-shadow .2s,color .25s}
-.otpb i.f{border-color:rgba(227,200,149,.8);animation:axpop .2s ease-out}
-.otpb i.a{border-color:var(--gl);box-shadow:0 0 0 3px rgba(227,200,149,.2)}
-.otpb i.a:not(.f)::after{content:"";width:2px;height:28px;border-radius:2px;background:var(--gl);animation:axcar 1s steps(1) infinite}
+.otpb{display:flex;gap:9px;direction:ltr;transition:gap .55s cubic-bezier(.3,1.3,.5,1),transform .6s}
+.otpb i{position:relative;display:grid;place-items:center;width:clamp(40px,12.5vw,52px);height:clamp(52px,16vw,64px);font-style:normal;font-size:26px;font-weight:700;color:#f6eedd;background:rgba(255,255,255,.06);border:1.5px solid rgba(227,200,149,.3);border-radius:10px;transform-origin:100% 100%;transition:border-color .2s,background .25s,box-shadow .2s,color .2s,border-radius .5s}
+.otp.in i{animation:axbi .5s cubic-bezier(.2,1.4,.4,1) both;animation-delay:calc(var(--k)*70ms + .3s)}
+.otpb i.f{border-color:rgba(255,255,255,.85);animation:axpop .22s ease-out}
+.otpb i.a{border-color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.16)}
+.otpb i.a:not(.f)::after{content:"";width:2px;height:28px;border-radius:2px;background:#fff;animation:axcar 1s steps(1) infinite}
 .otpi{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;opacity:0;font-size:16px;direction:ltr;cursor:text}
-.otp.fall i{color:#ffb4a6;border-color:#e0644f;background:rgba(224,100,79,.22);animation:axdom .55s cubic-bezier(.55,0,.85,.45) both;animation-delay:calc(var(--k)*95ms)}
-.otp.fall .otpi{pointer-events:none}
-.otp.rise i{animation:axrise .45s ease-out both;animation-delay:calc(var(--k)*50ms)}
-.otp.ok i{color:#c4f3da;border-color:#3ccf86;background:rgba(60,207,134,.16);animation:axwave .5s ease-out both;animation-delay:calc(var(--k)*70ms)}
+.otp.err i{border-color:rgba(255,107,87,.6);background:rgba(255,107,87,.1)}
+.otp.flash i:first-child{background:#ffd9d4;border-color:#ffd9d4;color:#7a1c10;transition:none}
+.otp.fall i{color:transparent;border-color:#ff8f80;background:linear-gradient(180deg,#ff6a58,#c23a2c);box-shadow:0 0 18px rgba(255,80,60,.55);animation:axdom .5s cubic-bezier(.55,0,.85,.45) both;animation-delay:calc(var(--k)*110ms)}
+.otp.fall .otpi,.otp.stand .otpi,.otp.ok .otpi{pointer-events:none}
+.otp.stand i{color:transparent;border-color:#ff8f80;background:linear-gradient(180deg,#ff6a58,#c23a2c);box-shadow:0 0 20px rgba(255,80,60,.5);animation:axrise .5s cubic-bezier(.3,1.5,.5,1) both;animation-delay:calc(var(--k)*55ms)}
+.otp.ok .otpb{gap:1px;animation:axstrip 1s ease-out both}
+.otp.ok i{color:#c4f3da;border-color:#3ccf86;background:rgba(60,207,134,.14);border-radius:3px;box-shadow:0 0 14px rgba(60,207,134,.35)}
+.otp.ok i:first-child{border-radius:10px 3px 3px 10px}.otp.ok i:last-child{border-radius:3px 10px 10px 3px}
+.axfl{position:absolute;z-index:3;font-weight:700;font-size:16px;color:#ff6b57;text-shadow:0 0 8px rgba(255,80,60,.8);pointer-events:none;animation:axfly 1.4s cubic-bezier(.4,0,.9,.7) both;animation-delay:var(--d)}
 .shk{animation:axshk .45s}
+@keyframes axin{from{opacity:0;filter:blur(14px);transform:translateY(16px) scale(.96)}}
+@keyframes axup{from{opacity:0;filter:blur(6px);transform:translateY(12px)}}
+@keyframes axout{to{opacity:0;filter:blur(14px);transform:scale(.96)}}
+@keyframes axbad{0%{transform:none}14%{transform:rotate(-1.6deg) translate(-5px,2px)}34%{transform:rotate(1.3deg) translate(5px,-1px)}56%{transform:rotate(-.7deg) translateX(-3px)}78%{transform:rotate(.3deg)}100%{transform:none}}
 @keyframes axspin{to{transform:rotate(360deg)}}
 @keyframes axdr{from{stroke-dashoffset:24}}
-@keyframes axpop{50%{transform:scale(1.1)}}
+@keyframes axpop{50%{transform:scale(1.12)}}
 @keyframes axcar{50%{opacity:0}}
-@keyframes axdom{to{transform:rotate(74deg) translateY(3px)}}
-@keyframes axrise{from{transform:rotate(74deg);opacity:.3}}
-@keyframes axwave{40%{transform:translateY(-7px)}}
+@keyframes axbi{from{opacity:0;transform:translateY(14px) scale(.7)}}
+@keyframes axdot{from{transform:scale(0)}60%{transform:scale(1.35)}}
+@keyframes axdom{0%{transform:none}35%{transform:rotate(7deg)}100%{transform:rotate(64deg) translate(2px,3px)}}
+@keyframes axrise{from{transform:rotate(64deg);opacity:.4}}
+@keyframes axstrip{0%{transform:none}30%{transform:rotate(-3deg) skewX(-8deg) translateY(-4px)}60%{transform:rotate(1.5deg) skewX(4deg)}100%{transform:none}}
+@keyframes axfly{0%{opacity:0;transform:translate(0,0) rotate(0)}12%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--r))}}
+@keyframes axpress{0%{background:#ffd54a;filter:brightness(1.15)}45%{background:#ffd54a;filter:brightness(1.15)}100%{filter:saturate(.7) brightness(.92)}}
+@keyframes axramp{from{transform:rotate(0)}to{transform:rotate(8deg)}}
+@keyframes axroll{0%{transform:none;opacity:1}55%{transform:translate(var(--tx),var(--ty));opacity:1;animation-timing-function:cubic-bezier(.5,0,1,.6)}100%{transform:translate(calc(var(--tx) + 26px),calc(var(--ty) + 200px));opacity:0}}
+@keyframes axmg{to{transform:translateX(var(--tx))}}
 @keyframes axshk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 @media(max-width:420px){.ax{padding:22px 16px 18px}.otpb{gap:7px}}
 </style></head><body>
@@ -1038,19 +1078,41 @@ const meLoad=async()=>{if(!CTK)return;const r=await nf({action:'cust_me',ctoken:
 function AXICO(){return '<span class="axi" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c.6 5.2 2.8 7.4 10 10-7.2 2.6-9.4 4.8-10 10-.6-5.2-2.8-7.4-10-10 7.2-2.6 9.4-4.8 10-10z"/></svg></span>'}
 function axFa(s){return String(s).replace(/\d/g,d=>'۰۱۲۳۴۵۶۷۸۹'[d])}
 function axLat(s){return String(s).replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d))}
-function OTPUI(id,n){let b='';for(let k=0;k<n;k++)b+='<i style="--k:'+k+'"></i>';return '<div class="otp" dir="ltr"><div class="otpb">'+b+'</div><input id="'+id+'" class="otpi" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="'+n+'" aria-label="کد تأیید '+n+' رقمی"></div><div class="axh" id="'+id+'h" aria-live="polite"></div>'}
+function axW(ms){return new Promise(r=>setTimeout(r,ms))}
+function axId(i){return document.getElementById(i)}
+function OTPUI(id,n){let b='';for(let k=0;k<n;k++)b+='<i style="--k:'+k+'"></i>';return '<div class="otp in" dir="ltr"><div class="otpb">'+b+'</div><input id="'+id+'" class="otpi" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" maxlength="'+n+'" aria-label="کد تأیید '+n+' رقمی"></div><div class="axh" id="'+id+'h" aria-live="polite"></div>'}
 function axOtp(w){const e=w.querySelector('input'),v=e.value,b=w.querySelectorAll('.otpb i'),f=w.classList.contains('fc');b.forEach((x,k)=>{const c=v[k];x.textContent=c?axFa(c):'';x.classList.toggle('f',!!c);x.classList.toggle('a',f&&k===Math.min(v.length,b.length-1))})}
 const AXBT={};
-function axBtn(id){return document.getElementById(id)}
-function axLoad(id,t){const b=axBtn(id);if(!b)return;if(AXBT[id]==null)AXBT[id]=b.innerHTML;b.classList.remove('ok');b.classList.add('ld');b.innerHTML='<span class="axsp"></span><span>'+t+'</span>'}
-function axReset(id){const b=axBtn(id);if(!b)return;b.classList.remove('ld','ok');if(AXBT[id]!=null)b.innerHTML=AXBT[id]}
-function axDone(id,t,otp){const b=axBtn(id);if(b){if(AXBT[id]==null)AXBT[id]=b.innerHTML;b.classList.remove('ld');b.classList.add('ok');b.innerHTML='<svg class="axck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>'+t+'</span>'}
- const e=otp&&document.getElementById(otp),w=e&&e.closest('.otp');if(w)w.classList.add('ok');return new Promise(r=>setTimeout(r,780))}
-function axErr(id,msg,fall){const e=document.getElementById(id);if(!e)return;const h=document.getElementById(id+'h');if(h){h.textContent=msg;h.className='axh b'}
- const o=e.closest('.otp'),w=o||e.closest('.axp');if(!w)return;
- if(o&&fall){o.classList.remove('ok','rise');o.classList.add('fall');setTimeout(()=>{e.value='';o.classList.remove('fall');o.classList.add('rise');axOtp(o);setTimeout(()=>{o.classList.remove('rise');try{e.focus()}catch(x){}},520)},1150)}
- else{w.classList.remove('shk');void w.offsetWidth;w.classList.add('shk');setTimeout(()=>w.classList.remove('shk'),500)}}
-function axEye(b){const i=b.parentNode.querySelector('input'),s=i.type==='password';i.type=s?'text':'password';b.classList.toggle('hide',s);b.setAttribute('aria-label',s?'پنهان کردن رمز':'نمایش رمز')}
+function axLoad(id,t){const b=axId(id);if(!b)return;if(AXBT[id]==null)AXBT[id]=b.innerHTML;b.classList.remove('ok','gr');b.classList.add('ld');b.innerHTML='<span class="axsp"></span><span>'+t+'</span>'}
+function axReset(id){const b=axId(id);if(!b)return;b.classList.remove('ld','ok','gr');if(AXBT[id]!=null)b.innerHTML=AXBT[id]}
+function axHint(id,msg,c){const h=axId(id+'h');if(!h)return;h.textContent=msg;h.className='axh '+(c||'');if(c){void h.offsetWidth;h.classList.add('pop')}}
+/* دومینوی کد غلط: چشمک صورتی ← افتادن قرمز + ریختن رقم‌ها + لرزش کارت ← ایستادن ← محو */
+function axFall(e,msg){const o=e.closest('.otp'),card=o.closest('.ax'),bx=[...o.querySelectorAll('.otpb i')];if(o.dataset.busy)return;o.dataset.busy=1;
+ o.classList.remove('ok','err');o.classList.add('flash');
+ setTimeout(()=>{o.classList.remove('flash');o.classList.add('fall');if(card)card.classList.add('bad');
+  [...e.value].forEach((c,k)=>{const b=bx[k];if(!b)return;const s=document.createElement('span');s.className='axfl';s.textContent=axFa(c);
+   s.style.cssText='left:'+(b.offsetLeft+b.offsetWidth/2-6)+'px;top:'+(b.offsetTop+b.offsetHeight/2)+'px;--dx:'+(Math.random()*50-25).toFixed(0)+'px;--dy:'+(70+Math.random()*40).toFixed(0)+'px;--r:'+(Math.random()*360-180).toFixed(0)+'deg;--d:'+(.2+k*.11).toFixed(2)+'s';o.appendChild(s)});
+  setTimeout(()=>{o.querySelectorAll('.axfl').forEach(x=>x.remove());e.value='';o.classList.remove('fall');o.classList.add('stand');axOtp(o);axHint(e.id,msg,'b');
+   setTimeout(()=>{o.classList.remove('stand');o.classList.add('err');if(card)card.classList.remove('bad');delete o.dataset.busy;try{e.focus()}catch(x){}},1250)},1500)},260)}
+function axErr(id,msg,fall){const e=axId(id);if(!e)return;const o=e.closest('.otp');
+ if(o&&fall)return axFall(e,msg);axHint(id,msg,'b');const w=o||e.closest('.axp');if(!w)return;w.classList.remove('shk');void w.offsetWidth;w.classList.add('shk');setTimeout(()=>w.classList.remove('shk'),500)}
+/* رمز غلط/ضعیف: خط شیب‌دار قرمز، نقطه‌ها می‌غلتند و می‌افتند */
+function axBreak(id,msg){const e=axId(id),w=e&&e.closest('.axp'),d=w&&w.querySelector('.axd');if(!d||!d.children.length||w.classList.contains('brk'))return axErr(id,msg);
+ axHint(id,msg,'b');const W=w.clientWidth;[...d.children].forEach((x,k)=>{const tx=W-30-x.offsetLeft;x.style.setProperty('--tx',tx+'px');x.style.setProperty('--ty',(tx*.14).toFixed(0)+'px');x.style.setProperty('--k',k)});
+ w.classList.add('brk');d.classList.add('roll');
+ setTimeout(()=>{w.classList.remove('brk');d.classList.remove('roll');e.value='';axDots(e);w.removeAttribute('data-s');w.style.removeProperty('--p');try{e.focus()}catch(x){}},2100)}
+/* ورود موفق: نقطه‌ها به مرکز می‌روند، یک دایره می‌شوند، تیک سبز */
+function axMerge(id){const e=axId(id),w=e&&e.closest('.axp'),d=w&&w.querySelector('.axd');if(!w)return;
+ if(!d||!d.children.length){w.classList.add('chk');return}
+ const W=d.clientWidth;[...d.children].forEach((x,k)=>{x.style.setProperty('--tx',(W/2-x.offsetLeft-4)+'px');x.style.setProperty('--k',k)});d.classList.add('mrg');
+ setTimeout(()=>{d.classList.add('hid');w.dataset.s=4;w.style.setProperty('--p','100%');w.classList.add('chk')},700)}
+async function axDone(id,t,otp,pw){const b=axId(id),e=otp&&axId(otp),w=e&&e.closest('.otp'),card=(b||e||{}).closest&&(b||e).closest('.ax');
+ if(b){if(AXBT[id]==null)AXBT[id]=b.innerHTML;b.classList.remove('ld');b.classList.add('ok');if(w)b.classList.add('gr');b.innerHTML='<svg class="axck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>'+t+'</span>'}
+ if(w){w.classList.remove('err');w.classList.add('ok');if(card)card.classList.add('good')}
+ if(pw)axMerge(pw);
+ await axW(w?1350:pw?1300:750);if(card)card.classList.add('out');await axW(380)}
+function axEye(b){const p=b.closest('.axp'),i=p.querySelector('input'),s=i.type==='password';i.type=s?'text':'password';p.classList.toggle('show',s);b.classList.toggle('hide',s);b.setAttribute('aria-label',s?'پنهان کردن رمز':'نمایش رمز')}
+function axDots(e){const d=e.parentNode.querySelector('.axd');if(!d)return;const n=e.value.length;while(d.children.length>n)d.lastChild.remove();while(d.children.length<n)d.appendChild(document.createElement('i'))}
 function axStr(p){const n=p.length,l=p.toLowerCase();
  if(!n)return{l:0,c:'',t:'حداقل ۸ نویسه؛ چند کلمه کنار هم عالی است.'};
  if(n<8)return{l:1,c:'b',t:'ضعیف است؛ '+axFa(8-n)+' نویسهٔ دیگر اضافه کنید.'};
@@ -1058,33 +1120,36 @@ function axStr(p){const n=p.length,l=p.toLowerCase();
  if(n<12)return{l:2,c:'m',t:'قابل قبول است؛ هرچه بلندتر، امن‌تر.'};
  if(n<16)return{l:3,c:'g',t:'خوب است؛ کمی دیگر تا عالی.'};
  return{l:4,c:'g',t:'قوی است؛ طول بر ترفند می‌چربد.'}}
-function axPhone(t){const v=axLat(t.value).replace(/\D/g,''),w=t.closest('.axp'),h=document.getElementById('mobh');if(!h)return;const ok=/^09\d{9}$/.test(v);w.classList.toggle('vl',ok);
- if(!v){h.className='axh';h.textContent='مثل ۰۹۱۲۱۲۳۴۵۶۷ — کد ۵ رقمی برایتان پیامک می‌شود.'}
- else if(ok){h.className='axh g';h.textContent='شماره معتبر است.'}
- else if(v.length>=2&&v.slice(0,2)!=='09'){h.className='axh b';h.textContent='شمارهٔ موبایل با ۰۹ شروع می‌شود.'}
- else if(v.length>11){h.className='axh b';h.textContent='شماره بیش از ۱۱ رقم است.'}
- else{h.className='axh';h.textContent=axFa(11-v.length)+' رقم دیگر مانده است.'}}
+function axPhone(t){const v=axLat(t.value).replace(/\D/g,''),w=t.closest('.axp'),h=axId('mobh');if(!h)return;const ok=/^09\d{9}$/.test(v);w.classList.toggle('vl',ok);
+ w.style.setProperty('--p',Math.min(100,v.length/11*100)+'%');
+ if(!v){w.removeAttribute('data-s');h.className='axh';h.textContent='مثل ۰۹۱۲۱۲۳۴۵۶۷ — کد ۵ رقمی برایتان پیامک می‌شود.'}
+ else if(ok){w.dataset.s=4;h.className='axh g';h.textContent='شماره معتبر است.'}
+ else if(v.length>=2&&v.slice(0,2)!=='09'){w.dataset.s=1;h.className='axh b';h.textContent='شمارهٔ موبایل با ۰۹ شروع می‌شود.'}
+ else if(v.length>11){w.dataset.s=1;h.className='axh b';h.textContent='شماره بیش از ۱۱ رقم است.'}
+ else{w.dataset.s='p';h.className='axh';h.textContent=axFa(11-v.length)+' رقم دیگر مانده است.'}}
 function axTick(){document.querySelectorAll('.axrs').forEach(e=>{const t0=+e.dataset.t0||0,s=t0?Math.max(0,60-Math.floor((Date.now()-t0)/1000)):0;
  if(s>0){const m=axFa('0:'+String(s).padStart(2,'0'));if(e.dataset.s!=='w'){e.dataset.s='w';e.innerHTML='<span></span>'}e.firstChild.textContent='ارسال مجدد کد تا '+m}
  else if(e.dataset.s!=='r'){e.dataset.s='r';e.innerHTML='<button type="button" class="axk" onclick="'+e.dataset.fn+'()">ارسال مجدد کد</button>'}})}
-function axInit(){document.querySelectorAll('.otp').forEach(w=>{const e=w.querySelector('input');if(e.dataset.i)return;e.dataset.i=1;axOtp(w);if(e.id==='cod'||e.id==='rcd')try{e.focus()}catch(x){}});
- const m=document.getElementById('mob');if(m&&!m.dataset.i){m.dataset.i=1;if(m.value)axPhone(m)}axTick()}
+function axInit(){document.querySelectorAll('.otp').forEach(w=>{const e=w.querySelector('input');if(e.dataset.i)return;e.dataset.i=1;axOtp(w);setTimeout(()=>w.classList.remove('in'),1100);if(e.id==='cod'||e.id==='rcd')setTimeout(()=>{try{e.focus()}catch(x){}},500)});
+ document.querySelectorAll('.axpi').forEach(e=>{if(!e.dataset.i){e.dataset.i=1;axDots(e)}});
+ const m=axId('mob');if(m&&!m.dataset.i){m.dataset.i=1;if(m.value)axPhone(m)}axTick()}
 (()=>{const d=document;
  d.addEventListener('input',e=>{const t=e.target;if(!t||!t.closest)return;const w=t.closest('.otp');
-  if(w){const v=axLat(t.value).replace(/\D/g,'').slice(0,t.maxLength);if(v!==t.value)t.value=v;const h=d.getElementById(t.id+'h');if(h&&h.classList.contains('b')){h.className='axh';h.textContent=''}axOtp(w);return}
+  if(w){const v=axLat(t.value).replace(/\D/g,'').slice(0,t.maxLength);if(v!==t.value)t.value=v;w.classList.remove('err');const h=axId(t.id+'h');if(h&&h.classList.contains('b')){h.className='axh';h.textContent=''}axOtp(w);return}
   if(t.id==='mob')axPhone(t);
-  if(t.id==='rn1'){const s=axStr(t.value),m=d.getElementById('rn1m'),h=d.getElementById('rn1h');if(m)m.dataset.l=s.l;if(h){h.className='axh '+s.c;h.textContent=s.t}}
-  if(t.id==='lp'||t.id==='lu'){const h=d.getElementById('lph');if(h&&h.classList.contains('b')){h.className='axh';h.textContent=''}}});
+  if(t.classList.contains('axpi')){axDots(t);const p=t.closest('.axp');if(p.classList.contains('brk'))return;
+   if(t.id==='rn1'){const s=axStr(t.value);p.dataset.s=s.l||'';p.style.setProperty('--p',Math.min(100,t.value.length/16*100)+'%');axHint('rn1',s.t,s.c)}
+   else{const h=axId(t.id+'h');if(h&&h.classList.contains('b')){h.className='axh';h.textContent=''}}}});
  d.addEventListener('focusin',e=>{const w=e.target.closest&&e.target.closest('.otp');if(w){w.classList.add('fc');axOtp(w)}});
  d.addEventListener('focusout',e=>{const w=e.target.closest&&e.target.closest('.otp');if(w){w.classList.remove('fc');axOtp(w)}});
- d.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const i=e.target&&e.target.id,M={mob:()=>sendCode(),cod:()=>verCode(),lp:()=>doLogin(),lu:()=>{const p=d.getElementById('lp');if(p&&!p.value)p.focus();else doLogin()},rsu:()=>rsSend()};if(M[i]){e.preventDefault();M[i]()}});
+ d.addEventListener('keydown',e=>{if(e.key!=='Enter')return;const i=e.target&&e.target.id,M={mob:()=>sendCode(),cod:()=>verCode(),lp:()=>doLogin(),lu:()=>{const p=axId('lp');if(p&&!p.value)p.focus();else doLogin()},rsu:()=>rsSend()};if(M[i]){e.preventDefault();M[i]()}});
  setInterval(axTick,1000);
  const a=d.getElementById('app');if(a)new MutationObserver(()=>axInit()).observe(a,{childList:true});
 })();
 const sendCode=async()=>{const ph=dg($d('#mob').value.trim());if(!/^09\d{9}$/.test(ph)){axErr('mob','شمارهٔ موبایل معتبر نیست؛ باید با ۰۹ شروع شود و ۱۱ رقم باشد.');return toast('شماره موبایل معتبر نیست')}AC.ph=ph;axLoad('axs','در حال ارسال کد');const r=await nf({action:'cust_otp_send',phone:ph});if(!r.ok){axReset('axs');const m=r.off?'ورود با کد پیامکی هنوز فعال نشده است. لطفاً کمی بعد دوباره تلاش کنید.':r.error==='rate'?'تعداد درخواست‌ها زیاد است؛ کمی بعد تلاش کنید':'ارسال کد ناموفق بود؛ کمی بعد دوباره تلاش کنید';axErr('mob',m);return toast(m)}AC.tk=r.token;AC.t0=Date.now();toast('کد ارسال شد');await axDone('axs','کد ارسال شد');AC.s=1;go()};
 const verCode=async()=>{const c=dg($d('#cod').value.trim());if(c.length<5){axErr('cod','کد ۵ رقمی را کامل وارد کنید.');return toast('کد ۵ رقمی را وارد کنید')}axLoad('axv','در حال بررسی');const r=await nf({action:'cust_login',phone:AC.ph,code:c,token:AC.tk,at:now()});if(!r.ok){axReset('axv');const m=r.error==='rate'?'تعداد تلاش‌ها زیاد است؛ بعداً دوباره تلاش کنید':'کد درست نیست. دوباره تلاش کنید.';axErr('cod',m,true);return toast(m)}await axDone('axv','تأیید شد','cod');CTK=r.ctoken;try{localStorage.setItem('dtct',CTK)}catch(e){}meSet(r);AC={s:0,ph:'',tk:'',tst:'',tb:'me'};go()};
 const resendCode=async()=>{if(!AC.ph)return;const r=await nf({action:'cust_otp_send',phone:AC.ph});if(r.ok){AC.tk=r.token;AC.t0=Date.now();toast('کد دوباره ارسال شد');go()}else toast(r.error==='rate'?'تعداد درخواست‌ها زیاد است؛ کمی بعد تلاش کنید':'ارسال کد ناموفق بود؛ کمی بعد دوباره تلاش کنید')};
-const AXPHONE=()=>`<div class="ax">${AXICO()}<h3>ورود با شمارهٔ موبایل</h3><p>برای مشاهدهٔ سفارش‌ها و امتیازهای باشگاه، شمارهٔ موبایل شما را با کد پیامکی تأیید می‌کنیم.</p><div class="axf"><label for="mob">شمارهٔ موبایل</label><div class="axp"><input id="mob" inputmode="tel" dir="ltr" placeholder="09121234567" autocomplete="tel" value="${E(AC.ph)}"><i class="axv"></i></div><div class="axh" id="mobh" aria-live="polite">مثل ۰۹۱۲۱۲۳۴۵۶۷ — کد ۵ رقمی برایتان پیامک می‌شود.</div></div><button type="button" class="axb" id="axs" onclick="sendCode()"><span>دریافت کد تأیید</span></button></div>`;
+const AXPHONE=()=>`<div class="ax">${AXICO()}<h3>ورود با شمارهٔ موبایل</h3><p>برای مشاهدهٔ سفارش‌ها و امتیازهای باشگاه، شمارهٔ موبایل شما را با کد پیامکی تأیید می‌کنیم.</p><div class="axf"><label for="mob">شمارهٔ موبایل</label><div class="axp"><input id="mob" inputmode="tel" dir="ltr" placeholder="09121234567" autocomplete="tel" value="${E(AC.ph)}"><i class="axv"></i><u class="axl"></u></div><div class="axh" id="mobh" aria-live="polite">مثل ۰۹۱۲۱۲۳۴۵۶۷ — کد ۵ رقمی برایتان پیامک می‌شود.</div></div><button type="button" class="axb" id="axs" onclick="sendCode()"><span>دریافت کد تأیید</span></button></div>`;
 const AXOTP=()=>`<div class="ax">${AXICO()}<h3>پیامک را بررسی کنید</h3><p>کد ۵ رقمی ارسال‌شده به <b dir="ltr">${E(AC.ph)}</b> را وارد کنید.</p>${OTPUI('cod',5)}<button type="button" class="axb" id="axv" onclick="verCode()"><span>تأیید و ورود</span></button><div class="axr"><span class="axrs" data-t0="${AC.t0||0}" data-fn="resendCode"></span><button type="button" class="axk" onclick="AC.s=0;go()">تغییر شماره</button></div></div>`;
 const outCu=()=>{CUR='';CTK='';ME=null;MEO=[];try{localStorage.removeItem('dtct')}catch(e){}go()};
 const meSave=async(k,v)=>{if(!ME)return;ME[k]=v;const r=await nf({action:'cust_save',ctoken:CTK,[k]:v});toast(r.ok?'ذخیره شد':'ذخیره نشد')};
@@ -1106,22 +1171,22 @@ const EMR=/^[^@\s]+@[^@\s]+\.[^@\s]+$/,PHR=/^09\d{9}$/;
 (()=>{if(!T.email)T.email='admin@decotak.com';if(!T.adminEmail)T.adminEmail='admin@decotak.com';if(T.prodPhone==null)T.prodPhone='';if(!Array.isArray(T.branches))T.branches=[{t:'شعبه اصلی',a:'اصفهان، بازار مبل رهنان، خیابان شریف شرقی، ما بین کوچه ۴۴ و ۴۲',p:'09135507030'},{t:'شعبه دوم',a:'اصفهان، بازار مبل رهنان، خیابان شریف شرقی، جنب کوچه ۵۷',p:'03133315551'},{t:'کارخانه',a:'اصفهان - رهنان',p:'09135507030'}]})();
 const RS={open:0,mode:'',u:'',tgt:'',ch:'sms',s:0,tk:'',to:''};
 const mask=t=>String(t).includes('@')?t.replace(/^(.).*(@.*)$/,'$1***$2'):t.replace(/^(\d{4})\d{3}(\d{4})$/,'$1***$2');
-const PWI=(id,l,ac)=>`<div class="axf"><label for="${id}">${l}</label><div class="axp pw"><input id="${id}" type="password" autocomplete="${ac||'new-password'}"><button type="button" class="axe" aria-label="نمایش رمز" onclick="axEye(this)"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="sl" d="M3 3l18 18"/></svg></button></div>${id==='rn1'?'<div class="axm" id="rn1m" data-l="0"><i></i><i></i><i></i><i></i></div>':''}<div class="axh" id="${id}h" aria-live="polite">${id==='rn1'?'حداقل ۸ نویسه؛ چند کلمه کنار هم عالی است.':''}</div></div>`;
+const PWI=(id,l,ac)=>`<div class="axf"><label for="${id}">${l}</label><div class="axp pw"><input id="${id}" class="axpi" type="password" autocomplete="${ac||'new-password'}"><div class="axd" aria-hidden="true"></div><span class="axcc" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span><button type="button" class="axe" aria-label="نمایش رمز" onclick="axEye(this)"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="sl" d="M3 3l18 18"/></svg></button><u class="axl"></u></div><div class="axh" id="${id}h" aria-live="polite">${id==='rn1'?'حداقل ۸ نویسه؛ چند کلمه کنار هم عالی است.':''}</div></div>`;
 const PWFORM=()=>{
  if(RS.mode=='staff'){const x=US.find(k=>k.u===RS.tgt)||{r:''};return `<div class="card" style="max-width:440px;margin-bottom:12px"><b>تغییر رمز ${E((RL[x.r]||{}).n||'')}</b><p>رمز «${E(RS.tgt)}» را به‌عنوان مدیر کل عوض می‌کنید. این اختیار فقط برای مدیر تولید و مدیر فروش است.</p>${PWI('rn1','رمز جدید (حداقل ۸ نویسه)')}${PWI('rn2','تکرار رمز جدید')}<div class="row"><button class="btn" onclick="rsStaffDone()">ثبت رمز</button><button class="btn o" onclick="rsCancel()">انصراف</button></div></div>`}
  if(RS.mode=='self')return `<div class="card" style="max-width:440px;margin-bottom:12px"><b>تغییر رمز من</b>${PWI('ro','رمز فعلی','current-password')}${PWI('rn1','رمز جدید (حداقل ۸ نویسه)')}${PWI('rn2','تکرار رمز جدید')}<div class="row"><button class="btn" onclick="rsSelfDone()">ثبت رمز</button><button class="btn o" onclick="rsCancel()">انصراف</button></div></div>`;
  if(RS.s==0)return `<div class="ax">${AXICO()}<h3>بازیابی رمز عبور</h3><p>کد تأیید به موبایل یا ایمیل ثبت‌شدهٔ همین کاربر ارسال می‌شود.</p><div class="axf"><label for="rsu">نام کاربری</label><div class="axp"><input id="rsu" dir="ltr" autocapitalize="off" spellcheck="false" value="${E(RS.tgt)}"></div></div><div class="axf"><label for="rsc">دریافت کد تأیید از طریق</label><div class="axp"><select id="rsc" onchange="RS.ch=this.value"><option value="sms" ${RS.ch=='sms'?'selected':''}>پیامک (موبایل ثبت‌شده)</option><option value="email" ${RS.ch=='email'?'selected':''}>ایمیل ثبت‌شده</option></select></div></div><button type="button" class="axb" id="axr1" onclick="rsSend()"><span>ارسال کد تأیید</span></button><button type="button" class="axk axc" onclick="rsCancel()">انصراف</button></div>`;
  return `<div class="ax">${AXICO()}<h3>کد تأیید و رمز جدید</h3><p>کد ارسال‌شده به <b dir="ltr">${E(mask(RS.to))}</b> را وارد کنید.</p>${OTPUI('rcd',5)}<div style="margin-top:14px">${PWI('rn1','رمز جدید (حداقل ۸ نویسه)')}${PWI('rn2','تکرار رمز جدید')}</div><button type="button" class="axb" id="axr2" onclick="rsDone()"><span>ثبت رمز جدید</span></button><div class="axr"><span class="axrs" data-t0="${RS.t0||0}" data-fn="rsResend"></span><button type="button" class="axk" onclick="rsCancel()">انصراف</button></div></div>`};
 const LOGINUI=()=>{if(RS.open&&RS.mode=='forgot')return '<h2>بازیابی رمز عبور</h2>'+PWFORM();return `<h2>ورود به پنل مدیریت</h2><div class="ax">${AXICO()}<h3>ورود کارکنان</h3><p>ورود فقط برای مدیر کل، مدیر فروش و مدیر تولید است و هر کدام فقط با رمز خودش وارد می‌شود.</p><div class="axf"><label for="lu">نام کاربری</label><div class="axp"><input id="lu" dir="ltr" autocomplete="username" autocapitalize="off" spellcheck="false"></div></div>${PWI('lp','رمز عبور','current-password')}<button type="button" class="axb" id="axl" onclick="doLogin()"><span>ورود</span></button><p class="axfoot"><a href="#admin" onclick="rsForgot();return false">رمز عبور را فراموش کرده‌ام</a></p></div>`};
-const doLogin=async()=>{const u=$d('#lu').value.trim().toLowerCase(),p=$d('#lp').value;if(!u||!p)return toast('نام کاربری و رمز را وارد کنید');axLoad('axl','در حال ورود');const r=await nf({action:'login',u,p});if(!r.ok){axReset('axl');const m=(r.error==='users_not_configured'?'حساب‌های مدیریت هنوز در config.php تعریف نشده‌اند':r.error==='storage'?'پوشه‌ی ذخیره‌ی اطلاعات روی هاست قابل نوشتن نیست':r.error==='rate'?'تلاش‌های زیاد بود؛ کمی بعد دوباره تلاش کنید':r.off?'ارتباط با سرور برقرار نیست؛ notify.php را بررسی کنید':'نام کاربری یا رمز عبور اشتباه است');axErr('lp',m);return toast(m)}await axDone('axl','خوش آمدید');AU=r.user;role=AU.r;tab='dash';await loadState();go()};
+const doLogin=async()=>{const u=$d('#lu').value.trim().toLowerCase(),p=$d('#lp').value;if(!u||!p)return toast('نام کاربری و رمز را وارد کنید');axLoad('axl','در حال ورود');const r=await nf({action:'login',u,p});if(!r.ok){axReset('axl');const m=(r.error==='users_not_configured'?'حساب‌های مدیریت هنوز در config.php تعریف نشده‌اند':r.error==='storage'?'پوشه‌ی ذخیره‌ی اطلاعات روی هاست قابل نوشتن نیست':r.error==='rate'?'تلاش‌های زیاد بود؛ کمی بعد دوباره تلاش کنید':r.off?'ارتباط با سرور برقرار نیست؛ notify.php را بررسی کنید':'نام کاربری یا رمز عبور اشتباه است');axBreak('lp',m);return toast(m)}await axDone('axl','خوش آمدید',null,'lp');AU=r.user;role=AU.r;tab='dash';await loadState();go()};
 const rsForgot=()=>{RS.open=1;RS.mode='forgot';RS.tgt='';RS.u='';RS.s=0;RS.tk='';go()};
 const rsSelf=()=>{RS.open=1;RS.mode='self';RS.u=RS.tgt=AU.u;RS.s=0;RS.tk='';go()};
 const rsCancel=()=>{RS.open=0;RS.s=0;RS.tk='';go()};
 const rsSend=async()=>{const u=(($d('#rsu')||{}).value||'').trim().toLowerCase(),ch=(($d('#rsc')||{}).value)||RS.ch;RS.ch=ch;RS.tgt=RS.u=u;if(!u)return toast('نام کاربری را وارد کنید');
  axLoad('axr1','در حال ارسال کد');const r=await nf({action:'pw_forgot_send',u,channel:ch});if(r.ok){RS.tk=r.token;RS.to=r.to||'';RS.t0=Date.now();await axDone('axr1','کد ارسال شد');RS.s=1;go()}else{axReset('axr1');toast(r.off?'سرویس پیامک/ایمیل فعلاً در دسترس نیست؛ کمی بعد تلاش کنید.':r.error==='rate'?'تعداد درخواست‌ها زیاد است؛ بعداً تلاش کنید.':r.error==='cannot_send'?'برای این کاربر '+(ch=='sms'?'موبایل':'ایمیل')+' ثبت نشده است.':'ارسال کد ناموفق بود؛ کمی بعد دوباره تلاش کنید.')}};
  const rsResend=async()=>{if(!RS.u)return;const r=await nf({action:'pw_forgot_send',u:RS.u,channel:RS.ch});if(r.ok){RS.tk=r.token;RS.to=r.to||RS.to;RS.t0=Date.now();toast('کد دوباره ارسال شد');go()}else toast(r.error==='rate'?'تعداد درخواست‌ها زیاد است؛ بعداً تلاش کنید.':'ارسال کد ناموفق بود؛ کمی بعد دوباره تلاش کنید.')};
-const rsDone=async()=>{const c=dg($d('#rcd').value.trim()),a=$d('#rn1').value,b=$d('#rn2').value;if(c.length<5)return toast('کد ۵ رقمی را وارد کنید');if(a.length<8)return toast('رمز باید حداقل ۸ نویسه باشد');if(a!==b){axErr('rn2','دو رمز یکسان نیستند.');return toast('دو رمز یکسان نیستند')}
- axLoad('axr2','در حال ثبت');const r=await nf({action:'pw_forgot_done',u:RS.u,code:c,token:RS.tk,pass:a});if(!r.ok){axReset('axr2');const m=r.error==='rate'?'تعداد تلاش‌ها زیاد است؛ بعداً دوباره تلاش کنید':'کد درست نیست یا منقضی شده است';axErr('rcd',m,true);return toast(m)}await axDone('axr2','رمز ثبت شد','rcd');toast('رمز با موفقیت تغییر کرد');RS.open=0;RS.s=0;RS.tk='';go()};
+const rsDone=async()=>{const c=dg($d('#rcd').value.trim()),a=$d('#rn1').value,b=$d('#rn2').value;if(c.length<5){axErr('rcd','کد ۵ رقمی را کامل وارد کنید.');return toast('کد ۵ رقمی را وارد کنید')}if(a.length<8){axBreak('rn1','ضعیف است؛ حداقل ۸ نویسه لازم است.');return toast('رمز باید حداقل ۸ نویسه باشد')}if(a!==b){axErr('rn2','دو رمز یکسان نیستند.');return toast('دو رمز یکسان نیستند')}
+ axLoad('axr2','در حال ثبت');const r=await nf({action:'pw_forgot_done',u:RS.u,code:c,token:RS.tk,pass:a});if(!r.ok){axReset('axr2');const m=r.error==='rate'?'تعداد تلاش‌ها زیاد است؛ بعداً دوباره تلاش کنید':'کد درست نیست یا منقضی شده است';axErr('rcd',m,true);return toast(m)}await axDone('axr2','رمز ثبت شد','rcd','rn1');toast('رمز با موفقیت تغییر کرد');RS.open=0;RS.s=0;RS.tk='';go()};
 const rsSelfDone=async()=>{const o=$d('#ro').value,a=$d('#rn1').value,b=$d('#rn2').value;if(!o)return toast('رمز فعلی را وارد کنید');if(a.length<8)return toast('رمز باید حداقل ۸ نویسه باشد');if(a!==b)return toast('دو رمز یکسان نیستند');const r=await nf({action:'pw_change',old:o,pass:a});if(!r.ok)return toast(r.error==='bad_old'?'رمز فعلی درست نیست':'ثبت رمز ناموفق بود');toast('رمز با موفقیت تغییر کرد');RS.open=0;go()};
 const editCt=async u=>{const x=US.find(k=>k.u===u);if(!x)return;const ph=prompt('شماره موبایل (09...):',x.ph||'');if(ph===null)return;const em=prompt('ایمیل:',x.em||'');if(em===null)return;const p=dg(ph.trim()),e=em.trim();if(p&&!PHR.test(p))return toast('شماره موبایل معتبر نیست');if(e&&!EMR.test(e))return toast('ایمیل معتبر نیست');if(!p&&!e)return toast('حداقل یکی از موبایل یا ایمیل لازم است');const r=await nf({action:'user_contact',u,ph:p,em:e});if(!r.ok)return toast('ثبت ناموفق بود');x.ph=p;x.em=e;toast('ثبت شد');go()};
 /* branches */
