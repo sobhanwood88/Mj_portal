@@ -498,7 +498,12 @@ button.axb.wipe{background:linear-gradient(90deg,#27e082,#12a35e) no-repeat,line
 @keyframes axwipe{to{background-size:100% 100%,100% 100%}}
 .otp.ok i{color:#c4f3da;border-color:#3ccf86;background:rgba(60,207,134,.14);border-radius:3px;box-shadow:0 0 14px rgba(60,207,134,.35)}
 .otp.ok i:first-child{border-radius:10px 3px 3px 10px}.otp.ok i:last-child{border-radius:3px 10px 10px 3px}
-.axfl{position:absolute;z-index:3;font-weight:700;font-size:16px;color:#ff6b57;text-shadow:0 0 8px rgba(255,80,60,.8);pointer-events:none;animation:axfly 1.4s cubic-bezier(.4,0,.9,.7) both;animation-delay:var(--d)}
+.axfl{position:absolute;left:0;top:0;z-index:4;font-weight:800;font-size:23px;line-height:1;color:#ff7d6b;text-shadow:0 0 10px rgba(255,80,60,.9),0 0 2px rgba(255,255,255,.4);pointer-events:none}
+.axbl{position:absolute;left:50%;top:50%;z-index:9;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 0 12px rgba(255,255,255,.85);pointer-events:none}
+.axsp2{position:absolute;z-index:9;width:5px;height:5px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(255,255,255,.8);pointer-events:none}
+button.axb.hit.wipe{animation:axhit .38s ease-out,axwipe .5s ease-out forwards}
+button.axb.ok.gr.nb span{padding:0;border:0;font-size:15px;letter-spacing:0}
+@keyframes axhit{0%{transform:none}22%{transform:scale(.95,.84)}58%{transform:scale(1.03,1.08)}100%{transform:none}}
 .shk{animation:axshk .45s}
 @keyframes axin{from{opacity:0;filter:blur(14px);transform:translateY(-16px) scale(.92)}}
 @keyframes axbin{from{opacity:.25;filter:blur(14px)}}
@@ -514,7 +519,6 @@ button.axb.wipe{background:linear-gradient(90deg,#27e082,#12a35e) no-repeat,line
 @keyframes axdom{0%{transform:none;background-color:rgba(255,255,255,.06);border-color:rgba(255,255,255,.85)}22%{transform:rotate(3deg);background-color:#ffc9c4;border-color:#ffd9d5;color:#b3281b}50%{transform:rotate(22deg);background-color:#ff8d82;border-color:#ffb0a8;color:transparent}100%{transform:rotate(60deg) translate(2px,3px);background-color:#d9453a;border-color:#ff8f80;color:transparent}}
 @keyframes axrise{from{transform:rotate(60deg) translate(2px,3px);opacity:.5}}
 @keyframes axstrip{0%{transform:none}30%{transform:rotate(-3deg) skewX(-8deg) translateY(-4px)}60%{transform:rotate(1.5deg) skewX(4deg)}100%{transform:none}}
-@keyframes axfly{0%{opacity:0;transform:translate(0,0) rotate(0)}12%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--r))}}
 @keyframes axpress{0%{background:#ffd54a;filter:brightness(1.15)}45%{background:#ffd54a;filter:brightness(1.15)}100%{filter:saturate(.7) brightness(.92)}}
 @keyframes axmg{to{transform:translateX(var(--tx))}}
 @keyframes axshk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
@@ -1102,10 +1106,17 @@ function axHint(id,msg,c){const h=axId(id+'h');if(!h)return;h.textContent=msg;h.
 function axFall(e,msg){const o=e.closest('.otp'),card=o.closest('.ax'),bx=[...o.querySelectorAll('.otpb i')];if(o.dataset.busy)return;o.dataset.busy=1;
  o.classList.remove('ok','err');o.classList.add('flash');
  setTimeout(()=>{o.classList.remove('flash');o.classList.add('fall');if(card)card.classList.add('bad');
-  [...e.value].forEach((c,k)=>{const b=bx[k];if(!b)return;const s=document.createElement('span');s.className='axfl';s.textContent=axFa(c);
-   s.style.cssText='left:'+(b.offsetLeft+b.offsetWidth/2-6)+'px;top:'+(b.offsetTop+b.offsetHeight/2)+'px;--dx:'+(Math.random()*50-25).toFixed(0)+'px;--dy:'+(70+Math.random()*40).toFixed(0)+'px;--r:'+(Math.random()*360-180).toFixed(0)+'deg;--d:'+(.2+k*.11).toFixed(2)+'s';o.appendChild(s)});
-  setTimeout(()=>{o.querySelectorAll('.axfl').forEach(x=>x.remove());e.value='';o.classList.remove('fall');o.classList.add('stand');axOtp(o);axHint(e.id,msg,'b');
-   setTimeout(()=>{o.classList.remove('stand');o.classList.add('err');if(card){card.classList.remove('bad');card.style.animation='none'}delete o.dataset.busy;try{e.focus()}catch(x){}},1250)},1500)},260)}
+  const btn=card&&card.querySelector('.axb'),oq=o.getBoundingClientRect(),fl1=btn?btn.getBoundingClientRect().top-oq.top-10:oq.height+70,fl2=btn?btn.getBoundingClientRect().bottom-oq.top+34:oq.height+120;
+  const ds=[...e.value].map((c,k)=>{const b=bx[k];if(!b)return null;const s=document.createElement('span');s.className='axfl';s.textContent=axFa(c);s.style.opacity=0;o.appendChild(s);
+   return{s,x:b.offsetLeft+b.offsetWidth/2-6,y:b.offsetTop+b.offsetHeight/2,vx:(Math.random()-.5)*.16,vy:-.04-Math.random()*.06,r:0,vr:(Math.random()-.5)*.6,st:90+k*110,b:0,f:0,done:0,fl:k%2?fl2:fl1}}).filter(Boolean);
+  let t0=null,last=0;const tick=ts=>{if(t0===null){t0=ts;last=ts}const t=ts-t0,dt=Math.min(40,ts-last);last=ts;let alive=0;
+   ds.forEach(d=>{if(d.done)return;alive=1;if(t<d.st)return;d.vy+=.0014*dt;d.x+=d.vx*dt;d.y+=d.vy*dt;d.r+=d.vr*dt;
+    if(d.y>d.fl){d.y=d.fl;if(d.b<2){d.vy*=-.4;d.vx*=.65;d.vr*=.6;d.b++}else{d.vy=0;d.vx*=.9;d.vr*=.8}if(!d.f)d.f=t}
+    let op=1;if(d.f)op=Math.max(0,1-(t-d.f-1000)/800);if(op<=0){d.done=1;d.s.remove();return}
+    d.s.style.opacity=op;d.s.style.transform='translate('+d.x.toFixed(1)+'px,'+d.y.toFixed(1)+'px) rotate('+d.r.toFixed(0)+'deg)'});
+   if(alive)requestAnimationFrame(tick)};requestAnimationFrame(tick);
+  setTimeout(()=>{e.value='';o.classList.remove('fall');o.classList.add('stand');axOtp(o);axHint(e.id,msg,'b');
+   setTimeout(()=>{o.querySelectorAll('.axfl').forEach(x=>x.remove());o.classList.remove('stand');o.classList.add('err');if(card){card.classList.remove('bad');card.style.animation='none'}delete o.dataset.busy;try{e.focus()}catch(x){}},1250)},1500)},260)}
 function axErr(id,msg,fall){const e=axId(id);if(!e)return;const o=e.closest('.otp');
  if(o&&fall)return axFall(e,msg);axHint(id,msg,'b');const w=o||e.closest('.axp');if(!w)return;w.classList.remove('shk');void w.offsetWidth;w.classList.add('shk');setTimeout(()=>w.classList.remove('shk'),500)}
 /* رمز غلط/ضعیف: خط شیب‌دار قرمز، نقطه‌ها می‌غلتند و می‌افتند */
@@ -1153,6 +1164,19 @@ function axMerge(id){const e=axId(id),w=e&&e.closest('.axp'),d=w&&w.querySelecto
  if(!d||!d.children.length){w.classList.add('chk');return}
  const W=d.clientWidth;[...d.children].forEach((x,k)=>{x.className='';x.textContent='';x.style.setProperty('--tx',(W/2-x.offsetLeft-4)+'px');x.style.setProperty('--k',k)});d.classList.add('mrg');
  setTimeout(()=>{d.classList.add('hid');w.dataset.s=4;w.style.setProperty('--p','100%');w.classList.add('chk')},680)}
+function axCk(){return '<svg class="axck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'}
+/* ورود با رمز: نقطه‌ها جمع می‌شوند ← قطره می‌شود ← می‌کوبد روی دکمه ← دکمه سبز و «خوش آمدید» */
+async function axSlam(id,b,t){const e=axId(id),w=e&&e.closest('.axp'),d=w&&w.querySelector('.axd'),card=w&&w.closest('.ax');if(!w||!b)return;
+ if(d&&d.children.length){const W=d.clientWidth;[...d.children].forEach((x,k)=>{x.className='';x.textContent='';x.style.setProperty('--tx',(W/2-x.offsetLeft-4)+'px');x.style.setProperty('--k',k)});d.classList.add('mrg');await axW(720);d.classList.add('hid')}
+ w.dataset.s=4;w.style.setProperty('--p','100%');
+ const bl=document.createElement('i');bl.className='axbl';w.appendChild(bl);
+ const wr=w.getBoundingClientRect(),br=b.getBoundingClientRect(),dy=br.top-wr.top-wr.height/2+3;
+ try{await bl.animate([{transform:'translateY(0) scale(1,1)'},{transform:'translateY('+(dy*.55).toFixed(0)+'px) scale(.8,1.45)',offset:.6},{transform:'translateY('+dy.toFixed(0)+'px) scale(1.2,.85)'}],{duration:460,easing:'cubic-bezier(.55,0,.95,.5)',fill:'forwards'}).finished}catch(x){await axW(460)}
+ bl.remove();
+ if(card){const cq=card.getBoundingClientRect(),ix=wr.left+wr.width/2-cq.left,iy=br.top-cq.top;for(let k=0;k<9;k++){const s=document.createElement('i');s.className='axsp2';s.style.cssText='left:'+ix+'px;top:'+iy+'px';card.appendChild(s);
+  const a=(-Math.PI*(.12+.76*k/8)),v=40+Math.random()*50;try{s.animate([{transform:'translate(0,0)',opacity:1},{transform:'translate('+(Math.cos(a)*v*1.4).toFixed(0)+'px,'+(Math.sin(a)*v).toFixed(0)+'px)',opacity:1,offset:.55},{transform:'translate('+(Math.cos(a)*v*1.8).toFixed(0)+'px,'+(Math.sin(a)*v+34).toFixed(0)+'px)',opacity:0}],{duration:620,easing:'ease-out'}).onfinish=()=>s.remove()}catch(x){s.remove()}}}
+ b.classList.remove('ld');b.classList.add('hit','wipe');await axW(540);
+ b.classList.remove('wipe','hit');b.classList.add('ok','gr','nb');b.innerHTML=axCk()+'<span>'+t+'</span>'}
 async function axDone(id,t,otp,pw){const b=axId(id),e=otp&&axId(otp),w=e&&e.closest('.otp'),card=(b||e||{}).closest&&(b||e).closest('.ax'),ck='<svg class="axck" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
  if(b&&AXBT[id]==null)AXBT[id]=b.innerHTML;
  if(w){ // ویدیو ۱: خانه‌ها یک نوار سبز می‌شوند ← نوار روی دکمه می‌افتد و دکمه سبز می‌شود ← نوار برمی‌گردد و جدا می‌شود
@@ -1160,8 +1184,8 @@ async function axDone(id,t,otp,pw){const b=axId(id),e=otp&&axId(otp),w=e&&e.clos
   const bx=w.querySelector('.otpb'),br=b.getBoundingClientRect(),xr=bx.getBoundingClientRect();bx.style.setProperty('--dy',(br.top+br.height/2-(xr.top+xr.height/2))+'px');
   w.classList.add('drop');if(card)card.classList.add('dim');b.classList.add('wipe');await axW(560);
   w.classList.remove('drop');w.classList.add('sep');b.classList.remove('wipe');b.classList.add('ok','gr');b.innerHTML=ck+'<span>'+t+'</span>';await axW(1500)}
- else{if(b){b.classList.remove('ld');b.classList.add('ok');b.innerHTML=ck+'<span>'+t+'</span>'}
-  if(pw)axMerge(pw);await axW(pw?1500:800)}
+ else if(pw&&b){await axSlam(pw,b,t);await axW(1100)}
+ else{if(b){b.classList.remove('ld');b.classList.add('ok');b.innerHTML=ck+'<span>'+t+'</span>'}await axW(800)}
  if(w||pw)window.AXNEXT=1;if(card){card.style.animation='';card.classList.add('out')}await axW(420)}
 function axInit(){document.querySelectorAll('.otp').forEach(w=>{const e=w.querySelector('input');if(e.dataset.i)return;e.dataset.i=1;axOtp(w);setTimeout(()=>w.classList.remove('in'),1100);if(e.id==='cod'||e.id==='rcd')setTimeout(()=>{try{e.focus()}catch(x){}},500)});
  document.querySelectorAll('.axpi').forEach(e=>{if(!e.dataset.i){e.dataset.i=1;axDots(e)}});
