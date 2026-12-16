@@ -2,6 +2,8 @@ User-agent: *
 Allow: /
 Disallow: /dashboard
 Disallow: /api/
+# API عمومی داده‌ی محصولات: گوگل برای رندر صفحه‌ها به آن نیاز دارد (قانون دقیق‌تر بر Disallow بالا غالب است)
+Allow: /api/notify
 
 # Search engines and AI assistants: public pages are open to all.
 # Each group has its own rules, so private paths are repeated in every group.
@@ -20,6 +22,8 @@ User-agent: Amazonbot
 Allow: /
 Disallow: /dashboard
 Disallow: /api/
+# API عمومی داده‌ی محصولات: گوگل برای رندر صفحه‌ها به آن نیاز دارد (قانون دقیق‌تر بر Disallow بالا غالب است)
+Allow: /api/notify
 
 # Sitemap (generated dynamically by seo.php)
 Sitemap: https://decotak.com/sitemap.xml
