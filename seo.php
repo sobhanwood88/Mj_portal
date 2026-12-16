@@ -121,12 +121,41 @@ $CT = (isset($db['CT']) && is_array($db['CT'])) ? $db['CT'] : [];
 $PR = son($db['PR']);
 $POSTS = son(isset($db['POSTS']) ? $db['POSTS'] : []);
 $BU = [];
-foreach ((isset($db['BU']) && is_array($db['BU'])) ? $db['BU'] : [] as $b) { if (is_array($b)) $BU[] = $b; }
+foreach ((isset($db['BU']) && is_array($db['BU'])) ? $db['BU'] : [] as $b) { if (is_array($b) && !(isset($b['on']) && (string) $b['on'] === '0')) $BU[] = $b; }
 $O = siteOrigin();
 
 function sfind($list, $key, $val) {
     foreach ($list as $x) { if (isset($x[$key]) && (string) $x[$key] === (string) $val) return $x; }
     return null;
+}
+// آدرس محصول/سرویس: اگر اسلاگ دارد با اسلاگ، وگرنه با شناسه‌ی عددی
+function sslugfind($list, $v) {
+    foreach ($list as $x) { if (is_array($x) && isset($x['slug']) && (string) $x['slug'] === (string) $v) return $x; }
+    return null;
+}
+function purl($p, $kind = 'product') {
+    return '/' . ($kind === 'bundle' ? 'bundle' : 'product') . '/' . (!empty($p['slug']) ? rawurlencode((string) $p['slug']) : (int) $p['id']);
+}
+// متن ساده با خط خالی بین بندها ← <p> ؛ خط‌هایی که با «• » شروع شوند فهرست می‌شوند
+function sparas($t) {
+    $o = '';
+    foreach (preg_split('/\n{2,}/u', trim((string) $t)) as $b) { $b = trim($b); if ($b !== '') $o .= '<p>' . sx($b) . '</p>'; }
+    return $o;
+}
+function sfeat($ft) {
+    $o = '';
+    foreach ((is_array($ft) ? $ft : []) as $x) { if (is_string($x) && trim($x) !== '') $o .= '<li>' . sx($x) . '</li>'; }
+    return $o !== '' ? '<ul>' . $o . '</ul>' : '';
+}
+function sfaq($fq) {
+    $o = '';
+    foreach ((is_array($fq) ? $fq : []) as $x) { if (is_array($x) && !empty($x['q']) && !empty($x['a'])) $o .= '<h3>' . sx($x['q']) . '</h3><p>' . sx($x['a']) . '</p>'; }
+    return $o !== '' ? '<h2>سوالات متداول</h2>' . $o : '';
+}
+function sfaq_ld($fq) {
+    $m = [];
+    foreach ((is_array($fq) ? $fq : []) as $x) { if (is_array($x) && !empty($x['q']) && !empty($x['a'])) $m[] = ['@type' => 'Question', 'name' => $x['q'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $x['a']]]; }
+    return $m ? ['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => $m] : null;
 }
 function sctname($c) { global $CT; return isset($CT[$c]) ? (string) $CT[$c] : (string) $c; }
 
@@ -194,14 +223,14 @@ if (isset($_GET['sitemap'])) {
     foreach ($PR as $p) { $c = (string) ($p['c'] ?? ''); if ($c !== '' && !isset($seen[$c])) { $seen[$c] = 1; $urls[] = ['/category/' . rawurlencode($c), 0.7]; } }
     $imgs = [];
     foreach ($PR as $p) {
-        $u = '/product/' . (int) $p['id'];
+        $u = purl($p);
         $urls[] = [$u, 0.8];
         $im = [];
         foreach (array_merge([isset($p['img']) ? $p['img'] : ''], (isset($p['gal']) && is_array($p['gal'])) ? $p['gal'] : []) as $g) { $a = sabs($g); if ($a !== '') $im[] = $a; }
         if ($im) $imgs[$u] = array_slice($im, 0, 8);
     }
     foreach (sarts() as $a) { $urls[] = [$a['p'], 0.7]; }
-    foreach ($BU as $b) { $urls[] = ['/bundle/' . (int) $b['id'], 0.7]; }
+    foreach ($BU as $b) { $urls[] = [purl($b, 'bundle'), 0.7]; }
     foreach ($POSTS as $p) { if (!empty($p['slug'])) $urls[] = ['/journal/' . rawurlencode((string) $p['slug']), 0.6]; }
     foreach (['about', 'contact', 'faq', 'shipping', 'terms', 'privacy', 'club', 'studio'] as $pg) { $urls[] = ['/' . $pg, 0.5]; }
     while (ob_get_level() > 0) { ob_end_clean(); }
@@ -229,7 +258,7 @@ function snav() {
 }
 function scard($p) {
     $im = simg(isset($p['img']) ? $p['img'] : '');
-    return '<div class="pc"><a href="/product/' . (int) $p['id'] . '">' . ($im !== '' ? '<img src="' . sx($im) . '" alt="' . sx($p['n']) . '" loading="lazy" decoding="async">' : '') . '<b>' . sx($p['n']) . '</b></a><div>' . sx(sctname(isset($p['c']) ? $p['c'] : '')) . ' · ' . sx(sag(isset($p['a']) ? $p['a'] : 'adult')) . ' — ' . sfa($p['p']) . ' تومان</div></div>';
+    return '<div class="pc"><a href="' . sx(purl($p)) . '">' . ($im !== '' ? '<img src="' . sx($im) . '" alt="' . sx($p['n']) . '" loading="lazy" decoding="async">' : '') . '<b>' . sx($p['n']) . '</b></a><div>' . sx(sctname(isset($p['c']) ? $p['c'] : '')) . ' · ' . sx(sag(isset($p['a']) ? $p['a'] : 'adult')) . ' — ' . sfa($p['p']) . ' تومان</div></div>';
 }
 function sag($a) { global $AG; return isset($AG[$a]) ? $AG[$a] : $AG['adult']; }
 function sbc($items) {
@@ -305,19 +334,23 @@ if ($norm === '/') {
             . '<h2>محصولات</h2>' . ($cards !== '' ? $cards : '<p>محصولی در این بخش نیست.</p>');
         $r = ['status' => 200, 'title' => $title, 'desc' => $desc, 'canon' => $canon, 'robots' => 'index,follow,max-image-preview:large', 'type' => 'website', 'img' => '', 'body' => $body, 'ld' => [sbc_ld($bcr)]];
     }
-} elseif (preg_match('#^/(product|bundle)/(\d+)(.*)$#u', $norm, $m)) {
-    $id = (int) $m[2];
+} elseif (preg_match('#^/(product|bundle)/([^/]+)(/.*)?$#u', $norm, $m)) {
     $isP = $m[1] === 'product';
-    $item = $isP ? sfind($PR, 'id', $id) : sfind($BU, 'id', $id);
+    $lst = $isP ? $PR : $BU;
+    // هم با شناسه‌ی عددی (آدرس قدیمی) و هم با اسلاگ؛ آدرس عددی به آدرس اسلاگ‌دار ۳۰۱ می‌شود
+    if (preg_match('#^(\d+)(.*)$#u', $m[2], $mm)) { $item = sfind($lst, 'id', (int) $mm[1]); } else { $item = sslugfind($lst, $m[2]); }
     if (!$item) {
         $r = ['status' => 404];
     } else {
-        if ($m[3] !== '') sgo('/' . $m[1] . '/' . $id);
+        $id = (int) $item['id'];
+        $canon = purl($item, $m[1]);
+        if ($norm !== rawurldecode($canon)) sgo($canon);
         if ($isP) {
             $p = $item;
             $k = sctname(isset($p['c']) ? $p['c'] : '') ?: 'سرویس خواب';
-            $title = $p['n'] . ' | خرید ' . $k . ' ' . sag(isset($p['a']) ? $p['a'] : 'adult') . ' | دکوتاک';
-            $desc = scut($p['n'] . '؛ ' . (isset($p['d']) ? $p['d'] : '') . ' قیمت ' . sfa($p['p']) . ' تومان، ساخت کارخانه دکوتاک با ارسال به سراسر ایران.', 158);
+            $title = !empty($p['st']) ? (string) $p['st'] : $p['n'] . ' | خرید ' . $k . ' ' . sag(isset($p['a']) ? $p['a'] : 'adult') . ' | دکوتاک';
+            $desc = !empty($p['sd']) ? scut($p['sd'], 158) : scut($p['n'] . '؛ ' . (isset($p['d']) ? $p['d'] : '') . ' قیمت ' . sfa($p['p']) . ' تومان، ساخت کارخانه دکوتاک با ارسال به سراسر ایران.', 158);
+            $parent = !empty($p['ps']) ? sslugfind($BU, $p['ps']) : null;
             $imgs = [];
             foreach (array_merge([isset($p['img']) ? $p['img'] : ''], (isset($p['gal']) && is_array($p['gal'])) ? $p['gal'] : []) as $g) { $a = simg($g); if ($a !== '') $imgs[] = $a; }
             $ih = '';
@@ -335,17 +368,20 @@ if ($norm === '/') {
             $body = snav() . sbc([['فروشگاه', '/shop'], [$p['n']]]) . '<h1>' . sx($p['n']) . '</h1>' . $ih
                 . '<p>' . sx(sctname(isset($p['c']) ? $p['c'] : '')) . ' · ' . sx(sag(isset($p['a']) ? $p['a'] : 'adult')) . '</p><p>' . sfa($p['p']) . ' تومان</p><p>' . sx(isset($p['d']) ? $p['d'] : '') . '</p>'
                 . ($rows !== '' ? '<table>' . $rows . '</table>' : '')
+                . sfeat(isset($p['ft']) ? $p['ft'] : [])
+                . sparas(isset($p['dl']) ? $p['dl'] : '')
+                . ($parent ? '<p>این محصول بخشی از <a href="' . sx(purl($parent, 'bundle')) . '">' . sx($parent['n']) . '</a> است.</p>' : '')
                 . '<p><a href="/category/' . rawurlencode((string) ($p['c'] ?? '')) . '">مشاهده‌ی همه‌ی ' . sx(sctname(isset($p['c']) ? $p['c'] : '')) . '</a> · <a href="/shop/' . (isset($p['a']) && $p['a'] === 'teen' ? 'teen' : 'adult') . '">سرویس خواب ' . sx(sag(isset($p['a']) ? $p['a'] : 'adult')) . '</a></p>'
                 . ($rel !== '' ? '<h2>محصولات مرتبط</h2>' . $rel : '');
             $ld = [[
                 '@context' => 'https://schema.org', '@type' => 'Product', 'name' => $p['n'], 'description' => scut(isset($p['d']) ? $p['d'] : $p['n'], 300),
                 'sku' => 'DT-' . $id, 'category' => $k, 'brand' => ['@type' => 'Brand', 'name' => 'دکوتاک'],
                 'image' => array_map('sabs', $imgs),
-                'offers' => ['@type' => 'Offer', 'url' => $O . '/product/' . $id, 'priceCurrency' => 'IRR', 'price' => (string) round($p['p'] * 10),
+                'offers' => ['@type' => 'Offer', 'url' => $O . $canon, 'priceCurrency' => 'IRR', 'price' => (string) round($p['p'] * 10),
                     'availability' => !empty($p['s']) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', 'itemCondition' => 'https://schema.org/NewCondition',
                     'seller' => ['@type' => 'Organization', 'name' => 'دکوتاک']],
-            ], sbc_ld([['فروشگاه', '/shop'], [$p['n'], '/product/' . $id]])];
-            $r = ['status' => 200, 'title' => $title, 'desc' => $desc, 'canon' => '/product/' . $id, 'robots' => 'index,follow,max-image-preview:large', 'type' => 'product', 'img' => isset($imgs[0]) ? $imgs[0] : '', 'body' => $body, 'ld' => $ld];
+            ], sbc_ld([['فروشگاه', '/shop'], [$p['n'], $canon]])];
+            $r = ['status' => 200, 'title' => $title, 'desc' => $desc, 'canon' => $canon, 'robots' => 'index,follow,max-image-preview:large', 'type' => 'product', 'img' => isset($imgs[0]) ? $imgs[0] : '', 'body' => $body, 'ld' => $ld];
         } else {
             $b = $item;
             $its = [];
@@ -353,22 +389,25 @@ if ($norm === '/') {
             $names = [];
             $sum = 0;
             $lis = '';
-            foreach ($its as $x) { $names[] = $x['n']; $sum += (float) $x['p']; $lis .= '<li><a href="/product/' . (int) $x['id'] . '">' . sx($x['n']) . '</a> — ' . sfa($x['p']) . ' تومان</li>'; }
+            foreach ($its as $x) { $names[] = $x['n']; $sum += (float) $x['p']; $lis .= '<li><a href="' . sx(purl($x)) . '">' . sx($x['n']) . '</a> — ' . sfa($x['p']) . ' تومان</li>'; }
             $bn = isset($b['n']) ? $b['n'] : 'سرویس خواب';
             $price = isset($b['price']) ? $b['price'] : 0;
-            $title = $bn . ' | سرویس خواب کامل ' . sag(isset($b['a']) ? $b['a'] : 'adult') . ' | دکوتاک';
-            $desc = scut($bn . ': ' . implode('، ', $names) . (!empty($b['desc']) ? '. ' . $b['desc'] : '') . ' با قیمت ویژه ' . sfa($price) . ' تومان.', 158);
+            $title = !empty($b['st']) ? (string) $b['st'] : $bn . ' | سرویس خواب کامل ' . sag(isset($b['a']) ? $b['a'] : 'adult') . ' | دکوتاک';
+            $desc = !empty($b['sd']) ? scut($b['sd'], 158) : scut($bn . ': ' . implode('، ', $names) . (!empty($b['desc']) ? '. ' . $b['desc'] : '') . ' با قیمت ویژه ' . sfa($price) . ' تومان.', 158);
             $im = simg(!empty($b['img']) ? $b['img'] : (isset($its[0]['img']) ? $its[0]['img'] : ''));
             $body = snav() . sbc([['فروشگاه', '/shop'], [$bn]]) . '<h1>' . sx($bn) . '</h1>' . ($im !== '' ? '<img src="' . sx($im) . '" alt="' . sx($bn) . '" decoding="async">' : '')
                 . '<p>' . sx(isset($b['desc']) ? $b['desc'] : '') . '</p><p>' . sfa($price) . ' تومان' . ($sum > $price ? ' (مجموع جداگانه: ' . sfa($sum) . ' تومان)' : '') . '</p>'
                 . ($lis !== '' ? '<h2>اقلام این سرویس</h2><ul>' . $lis . '</ul>' : '')
+                . sparas(isset($b['dl']) ? $b['dl'] : '')
+                . sfaq(isset($b['fq']) ? $b['fq'] : [])
                 . '<p><a href="/shop/' . (isset($b['a']) && $b['a'] === 'teen' ? 'teen' : 'adult') . '">سرویس‌های خواب ' . sx(sag(isset($b['a']) ? $b['a'] : 'adult')) . '</a></p>';
             $ld = [[
                 '@context' => 'https://schema.org', '@type' => 'Product', 'name' => $bn, 'description' => scut(!empty($b['desc']) ? $b['desc'] : $desc, 300), 'sku' => 'DT-SET-' . $id,
                 'brand' => ['@type' => 'Brand', 'name' => 'دکوتاک'], 'image' => $im !== '' ? [sabs($im)] : [],
-                'offers' => ['@type' => 'Offer', 'url' => $O . '/bundle/' . $id, 'priceCurrency' => 'IRR', 'price' => (string) round($price * 10), 'availability' => 'https://schema.org/InStock', 'seller' => ['@type' => 'Organization', 'name' => 'دکوتاک']],
-            ], sbc_ld([['فروشگاه', '/shop'], [$bn, '/bundle/' . $id]])];
-            $r = ['status' => 200, 'title' => $title, 'desc' => $desc, 'canon' => '/bundle/' . $id, 'robots' => 'index,follow,max-image-preview:large', 'type' => 'product', 'img' => $im, 'body' => $body, 'ld' => $ld];
+                'offers' => ['@type' => 'Offer', 'url' => $O . $canon, 'priceCurrency' => 'IRR', 'price' => (string) round($price * 10), 'availability' => 'https://schema.org/InStock', 'seller' => ['@type' => 'Organization', 'name' => 'دکوتاک']],
+            ], sbc_ld([['فروشگاه', '/shop'], [$bn, $canon]])];
+            if ($fl = sfaq_ld(isset($b['fq']) ? $b['fq'] : [])) $ld[] = $fl;
+            $r = ['status' => 200, 'title' => $title, 'desc' => $desc, 'canon' => $canon, 'robots' => 'index,follow,max-image-preview:large', 'type' => 'product', 'img' => $im, 'body' => $body, 'ld' => $ld];
         }
     }
 } elseif ($norm === '/isfahan-bedroom') {
@@ -403,7 +442,7 @@ if ($norm === '/') {
         $n = 0;
         foreach ($POSTS as $x) { if (isset($x['slug']) && $x['slug'] !== $p['slug'] && $n < 3) { $more .= '<li><a href="/journal/' . rawurlencode((string) $x['slug']) . '">' . sx($x['title']) . '</a></li>'; $n++; } }
         $prods = '';
-        foreach (array_slice($PR, 0, 3) as $x) { $prods .= '<li><a href="/product/' . (int) $x['id'] . '">' . sx($x['n']) . '</a></li>'; }
+        foreach (array_slice($PR, 0, 3) as $x) { $prods .= '<li><a href="' . sx(purl($x)) . '">' . sx($x['n']) . '</a></li>'; }
         $body = snav() . sbc([['مجله', '/journal'], [$p['title']]]) . '<article><h1>' . sx($p['title']) . '</h1>' . $paras . '</article>'
             . ($more !== '' ? '<h2>مقالات دیگر</h2><ul>' . $more . '</ul>' : '') . ($prods !== '' ? '<h2>محصولات پیشنهادی</h2><ul>' . $prods . '</ul>' : '');
         $path = '/journal/' . rawurlencode((string) $p['slug']);
