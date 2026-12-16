@@ -9,3 +9,7 @@ deployment:
     - /bin/cp -f robots.txt $DEPLOYPATH
     - /bin/cp -f llms.txt $DEPLOYPATH
     - /bin/cp -f 404.html $DEPLOYPATH
+    - /bin/cp -f catalog-lib.php $DEPLOYPATH
+    - /bin/cp -f import-catalog.php $DEPLOYPATH
+    - /bin/mkdir -p $DEPLOYPATH/catalog
+    - /bin/cp -f catalog/bedroom-sets.json catalog/.htaccess $DEPLOYPATH/catalog/

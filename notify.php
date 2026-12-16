@@ -1509,6 +1509,11 @@ try {
     if ($action === 'state') {
         $u = requireStaff();
         $db = dbLoad();
+        // ورود یک‌باره‌ی کاتالوگ سرویس‌های خواب (غیرفعال) هنگام اولین باز شدن پنل توسط مدیر کل
+        if ($u['r'] === 'admin' && empty($db['CAT_V1']) && is_file(__DIR__ . '/catalog-lib.php')) {
+            require_once __DIR__ . '/catalog-lib.php';
+            if (catAutoImport()) $db = dbLoad();
+        }
         $users = ($u['r'] === 'admin') ? usersOut(loadUsers()) : [];
         if (!isset($db['PR']) || !is_array($db['PR'])) J(200, ['ok' => true, 'empty' => true, 'users' => $users]);
         $out = [
